@@ -6,7 +6,7 @@ Keep members who connect through a VPN, Tor or a proxy out of your [Discord](htt
 
 ## Getting Started
 
-Get a key at https://app.vpndetection.io. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, copy its bot's token, and invite the bot with the `bot` scope and the Manage Roles permission. Its own role must sit above the role it grants. Then, with Node.js 22 or newer:
+Get a key at https://app.vpndetection.io. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, copy its bot's token, and invite the bot with the `bot` scope and the Manage Roles permission. Its own role must sit above the role it grants. Then run the example in [discord.js](discord.js), with Node.js 22 or newer:
 
 ```console
 git clone --depth 1 https://github.com/vpndetection-io/discord-plugin
@@ -17,7 +17,18 @@ npm run post-button -- <channel ID>
 npm start
 ```
 
-Fill in `.env` before the last two lines. `post-button` posts the Verify button once, to the channel new members can see. The page listens on `PORT` and has to be reachable at `PUBLIC_URL`, behind your reverse proxy.
+Or the one in [discord.py](discord.py), with Python 3.11 or newer:
+
+```console
+git clone --depth 1 https://github.com/vpndetection-io/discord-plugin
+cd discord-plugin/discord.py
+pip install -r requirements.txt
+cp .env.example .env
+python main.py post-button <channel ID>
+python main.py
+```
+
+Fill in `.env` before the last two lines of either. `post-button` posts the Verify button once, to the channel new members can see. The page listens on `PORT` and has to be reachable at `PUBLIC_URL`, behind your reverse proxy.
 
 ## Settings
 
@@ -33,7 +44,7 @@ Each is a line in `.env`.
 | `PUBLIC_URL` | Where members reach the page, such as `https://verify.example.com`. |
 | `LINK_SECRET` | A long random string that signs each member's link. |
 | `PORT` | The page's port, `3000` when unset. |
-| `TRUST_PROXY` | The proxies that may say where a member connects from, as Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) takes them: `loopback`, a proxy on the same machine, when unset. |
+| `TRUST_PROXY` | The proxies that may say where a member connects from: addresses and ranges, comma-separated, or `loopback`, a proxy on the same machine, which is the default. |
 | `VPNDETECTION_REFUSE` | What refuses a member, comma-separated: `vpn`, `tor`, `relay`, `proxy` and `hosting`. `vpn,tor,proxy` when unset. |
 
 ## How it decides
