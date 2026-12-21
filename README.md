@@ -1,8 +1,8 @@
-# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/) VPNDetection for Discord
+# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) VPNDetection for Discord
 
 [![license](https://img.shields.io/github/license/vpndetection-io/discord-plugin)](LICENSE)
 
-Keep members who connect through a VPN, Tor or a proxy out of your [Discord](https://discord.com) server until they turn it off. A bot never sees a member's address, so the bot hands each member a link to a verification page, which looks up the address it's opened from with the [VPNDetection](https://vpndetection.io) API, then grants your verified role or withholds it and tells your moderators which.
+Keep members who connect through a VPN, Tor or a proxy out of your [Discord](https://discord.com) server until they turn it off. A bot never sees a member's address, so the bot hands each member a link to a verification page, which looks up the address it's opened from with the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) API, then grants your verified role or withholds it and tells your moderators which.
 
 ## Getting Started
 
@@ -58,7 +58,7 @@ Each is a line in `.env`.
 
 ## What it sends
 
-For each member who opens their link, the address it's opened from, with your key, to https://api.vpndetection.io, naming `vpndetection-discord/<version>` in the User-Agent. Nothing about the member, such as their Discord account, leaves your server. Our privacy policy is at https://vpndetection.io/privacy, and questions go to support@vpndetection.io.
+For each member who opens their link, the address it's opened from, with your key, to https://api.vpndetection.io, naming `vpndetection-discord/<version>` in the User-Agent. Nothing about the member, such as their Discord account, leaves your server. Our privacy policy is at [vpndetection.io/privacy](https://vpndetection.io/privacy?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin), and questions go to support@vpndetection.io.
 
 ## Other Libraries
 
@@ -68,7 +68,7 @@ There are official VPNDetection client libraries available for many languages in
 
 VPN Detection API: Accurate anonymity detection identifying VPNs, residential proxies, hosting servers, Tor nodes, CDNs, relays and more.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin)
 
 ## License
 
