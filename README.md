@@ -6,7 +6,7 @@ Keep members who connect through a VPN, Tor or a proxy out of your [Discord](htt
 
 ## Getting Started
 
-Get a key at https://app.vpndetection.io. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, copy its bot's token, and invite the bot with the `bot` scope and the Manage Roles permission. Its own role must sit above the role it grants. Then run the example in [discord.js](discord.js), with Node.js 22 or newer:
+Get a key at [app.vpndetection.io](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin). In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, copy its bot's token, and invite the bot with the `bot` scope and the Manage Roles permission. Its own role must sit above the role it grants. Then run the example in [discord.js](discord.js), with Node.js 22 or newer:
 
 ```console
 git clone --depth 1 https://github.com/vpndetection-io/discord-plugin
