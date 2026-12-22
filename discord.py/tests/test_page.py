@@ -114,7 +114,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.mod_post()["body"]["content"], f"<@{MEMBER}> verified")
         self.assertEqual(self.mod_post()["body"]["allowed_mentions"]["parse"], [])
         agent = next(c for c in self.calls if c["method"] == "LOOKUP")["agent"]
-        self.assertRegex(agent, r"^vpndetection-discord/1\.0\.1 vpndetection-python/")
+        self.assertRegex(agent, r"^vpndetection-discord/1\.0\.2 vpndetection-python/")
 
     async def test_vpn_is_refused_and_the_mod_channel_names_its_provider_but_never_the_address(self):
         status, text = await self.open("45.83.91.1")

@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.2 - 2026-12-22
+
+### Fixes
+
+- Take vpndetection-express 3.0.4, vpndetection 6.2.2, and 6.3.3 on PyPI ([`d10e7d0`](https://github.com/vpndetection-io/discord-plugin/commit/d10e7d0dd87a1faf471f255e8c7440a3c6c6290e))
+
 ## 1.0.1 - 2026-12-19
 
 ### Fixes
