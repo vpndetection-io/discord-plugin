@@ -2,11 +2,15 @@
 
 [![license](https://img.shields.io/github/license/vpndetection-io/discord-plugin)](LICENSE)
 
-Keep members who connect through a VPN, Tor or a proxy out of your [Discord](https://discord.com) server until they turn it off. A bot never sees a member's address, so the bot hands each member a link to a verification page, which looks up the address it's opened from with the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) API, then grants your verified role or withholds it and tells your moderators which.
+Give a [Discord](https://discord.com) role only to members whose connection hides nothing: a Verify button, a page that checks the address, and a note to your moderators. You run it yourself, in the version you like better, discord.js or discord.py. It's built on the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) API.
 
 ## Getting Started
 
-Get a key at [app.vpndetection.io](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin). In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, copy its bot's token, and invite the bot with the `bot` scope and the View Channels, Send Messages and Manage Roles permissions. Its own role must sit above the role it grants, and a private mod channel has to let it in. Then run the example in [discord.js](discord.js), with Node.js 22 or newer:
+A bot can't do this alone, because Discord never shows it anybody's address. So yours hands each member a link of their own, and the page behind that link sees where they connect from.
+
+First make the bot: a new application in the [Discord Developer Portal](https://discord.com/developers/applications), whose token is on its **Bot** page. Invite it with the `bot` scope and the View Channels, Send Messages and Manage Roles permissions. In your server, make a role such as Verified, drag the bot's own role above it, and let only that role see the channels you want to protect. The bot also has to be in the private channel where your moderators read its notes.
+
+Then get an API key by [signing up](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) (a free key is enough to start) and take the version in the language you know. For [discord.js](discord.js) that's Node.js 22 or newer:
 
 ```console
 git clone --depth 1 https://github.com/vpndetection-io/discord-plugin
@@ -17,7 +21,7 @@ npm run post-button -- <channel ID>
 npm start
 ```
 
-Or the one in [discord.py](discord.py), with Python 3.11 or newer:
+And for [discord.py](discord.py), Python 3.11 or newer:
 
 ```console
 git clone --depth 1 https://github.com/vpndetection-io/discord-plugin
@@ -28,37 +32,76 @@ python main.py post-button <channel ID>
 python main.py
 ```
 
-Fill in `.env` before the last two lines of either. `post-button` posts the Verify button once, to the channel new members can see. The page listens on `PORT` and has to be reachable at `PUBLIC_URL`, behind your reverse proxy.
+Stop after the `cp` line and fill in `.env` ([every setting](#settings)). `post-button` is for once only: it puts the Verify button in the channel that new members can see. The last line starts the bot and the page together, and members can verify only while it runs, so leave it to systemd, Docker or whatever keeps your other programs up.
+
+## Give the page an address
+
+Members open the page in a browser, so it needs a public address with HTTPS, and `PUBLIC_URL` has to name it. With [Caddy](https://caddyserver.com) on the same machine, this is the whole configuration:
+
+```text
+verify.example.com {
+    reverse_proxy localhost:3000
+}
+```
+
+The page believes `X-Forwarded-For` only from a proxy that `TRUST_PROXY` names, or a member could write any address there. One on the same machine is trusted already. If yours runs in another container or on another machine, put its address or range there. The notes tell you when a proxy on your private network is missing: `verified unchecked: the page saw a private address`.
+
+They can't tell you about a proxy with a public address, such as a CDN. With Cloudflare's proxy in front as well, every member looks like Cloudflare and gets the role, so set that DNS record to **DNS only**.
+
+## What a member reads, and what your moderators see
+
+| The member comes from | Their page says | The note in the mod channel |
+| --- | --- | --- |
+| a home, or most phones | You're verified. You can close this page and go back to Discord. | verified |
+| Proton VPN | You're connected through a VPN. Turn it off, then open your link again. | refused: connected through a VPN (protonvpn) |
+| Tor | the same, about Tor | refused: connected through Tor |
+| iCloud Private Relay | what the first row says | verified, through a privacy relay, which is allowed |
+| anywhere, when no answer came | what the first row says | verified unchecked: the lookup failed (quota_exceeded) |
+
+Each note starts with a mention of the member, which pings nobody. A refused member can turn the VPN off and use the same link again, for 15 minutes. After that the button gives them a new one. The name of the VPN service is there if your key answers it. Moderators never see the address itself.
+
+If a page says that Discord didn't take the change, the bot's role is most likely still below the one it should give.
+
+The last row happens when a lookup takes more than 2.5 seconds, when your key is refused and when your [quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin#past-your-quota) is used. A member is never locked out for it, so ask your moderators to tell you about a run of `verified unchecked`. Your gate is open for as long as it lasts.
+
+## Choose who is refused
+
+`VPNDETECTION_REFUSE` starts as `vpn,tor,proxy`. With a free key that comes down to VPNs and Tor, since the proxy flags take [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) that answers them. The day your key does answer them, change it to this:
+
+```text
+VPNDETECTION_REFUSE=vpn,tor
+```
+
+It sounds backwards, but on a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Some of [iCloud Private Relay's addresses](https://docs.vpndetection.io/guides/relays?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) are marked too. Those members would be told to turn off a proxy they don't have. With `proxy` left out they get the role, your moderators read `verified, through a proxy, which is allowed`, and a person can look twice.
+
+`relay` refuses iPhone users with Private Relay. `hosting` refuses many of them too, since most relays run on servers, and with them people on a cloud desktop or behind a company gateway. Both are off for that reason.
+
+## What this doesn't stop
+
+The page checks a member once, at the moment they open the link. Somebody who turns the VPN off for a minute, or opens the link on their phone, is verified and can turn it back on afterwards. So this slows down the person who returns with ten accounts, and a patient one still gets in. The notes help there, since a member who was refused twice and verified a minute later is worth a look.
 
 ## Settings
 
 Each is a line in `.env`.
 
-| Setting | What it does |
-|---|---|
-| `VPNDETECTION_API_KEY` | Your VPNDetection key. Without it, every member is verified unchecked. |
+| Setting | What goes there |
+| --- | --- |
+| `VPNDETECTION_API_KEY` | Your key. Don't run the page without it, or members on a VPN are verified and the note looks as if they had been checked. |
 | `DISCORD_TOKEN` | The bot's token. |
-| `GUILD_ID` | Your server. |
-| `VERIFIED_ROLE_ID` | The role a member gets once verified. |
-| `MOD_CHANNEL_ID` | Where each verdict is posted. |
-| `PUBLIC_URL` | Where members reach the page, such as `https://verify.example.com`. |
-| `LINK_SECRET` | A long random string that signs each member's link. |
-| `PORT` | The page's port, `3000` when unset. |
-| `TRUST_PROXY` | The proxies that may say where a member connects from: addresses and ranges, comma-separated, or `loopback`, a proxy on the same machine, which is the default. |
-| `VPNDETECTION_REFUSE` | What refuses a member, comma-separated: `vpn`, `tor`, `relay`, `proxy` and `hosting`. `vpn,tor,proxy` when unset. |
+| `GUILD_ID` | Your server's ID. |
+| `VERIFIED_ROLE_ID` | The ID of the role a verified member gets. |
+| `MOD_CHANNEL_ID` | The ID of the channel for the notes. |
+| `PUBLIC_URL` | The page's address, such as `https://verify.example.com`. |
+| `LINK_SECRET` | A long random string, for instance from `openssl rand -hex 32`. It signs the links, so nobody can make one for somebody else. |
+| `PORT` | The port the page listens on. `3000` if you leave it out. |
+| `TRUST_PROXY` | Your proxies' addresses and ranges, separated by commas. `loopback`, a proxy on the same machine, if you leave it out. |
+| `VPNDETECTION_REFUSE` | Any of `vpn`, `tor`, `relay`, `proxy` and `hosting`, separated by commas. |
 
-## How it decides
-
-- A member presses Verify and gets a link only they can see. It works for them alone, for 15 minutes.
-- A refused member sees what they're connected through, such as "You're connected through a VPN. Turn it off, then open your link again."
-- A relay, like iCloud Private Relay or a browser's built-in one, is a privacy feature rather than a way around a ban, so it's allowed unless you add `relay`. So are hosting networks, where cloud desktops connect from, unless you add `hosting`.
-- The mod channel gets each verdict and, for a VPN, its provider when your key answers it. It never gets the member's address.
-- When the VPNDetection API doesn't answer within 2.5 seconds, or answers with an error, the member is verified and the mod channel says the check didn't run: a lookup never locks people out.
-- The page reads a member's address from `X-Forwarded-For` only as written by a proxy `TRUST_PROXY` names, so a member can't claim another address.
+Discord shows those IDs once you turn on Developer Mode in your user settings: right-click the server, the role or the channel.
 
 ## What it sends
 
-For each member who opens their link, the address it's opened from, with your key, to https://api.vpndetection.io, naming `vpndetection-discord/<version>` in the User-Agent. Nothing about the member, such as their Discord account, leaves your server. Our privacy policy is at [vpndetection.io/privacy](https://vpndetection.io/privacy?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin), and questions go to support@vpndetection.io.
+When a member opens their link, the page sends the address they come from to `https://api.vpndetection.io` with your key, and names itself as `vpndetection-discord/<version>`. Who the member is stays between Discord and your own machine. Our [privacy policy](https://vpndetection.io/privacy?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) covers the address, and support@vpndetection.io answers questions.
 
 ## Other Libraries
 
