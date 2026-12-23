@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.4 - 2026-12-23
+
+### Fixes
+
+- Count ISP proxies as proxies ([`5fc3cd7`](https://github.com/vpndetection-io/discord-plugin/commit/5fc3cd72143ac49b481d8d18d957236554d1239a))
+- Say a member went unchecked when the page saw a private address ([`aa3c602`](https://github.com/vpndetection-io/discord-plugin/commit/aa3c602d8f686f5b8bcc95dc056c3b350dc11408))
+
 ## 1.0.3 - 2026-12-23
 
 ### Fixes
