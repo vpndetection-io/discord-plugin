@@ -148,6 +148,12 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.role_call())
         self.assertRegex(self.mod_post()["body"]["content"], r"verified unchecked: the lookup failed \(server_error\)$")
 
+    async def test_private_address_is_no_check_and_the_moderators_hear_what_to_fix(self):
+        self.assertEqual((await self.open("172.17.0.1"))[0], 200)
+        self.assertIsNotNone(self.role_call())
+        self.assertRegex(self.mod_post()["body"]["content"],
+                         r"verified unchecked: the page saw a private address.*TRUST_PROXY$")
+
 
 class DecideTest(unittest.TestCase):
     def test_every_kind_of_proxy_is_a_proxy(self):

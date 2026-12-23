@@ -96,6 +96,10 @@ export async function settle(rest, settings, userId, lookup) {
     if (!result) {
         verdict = { refuse: false, allowed: [] };
         note = `verified unchecked: the lookup failed (${error?.kind ?? 'no address'})`;
+    } else if (result.isBogon) {
+        // The SDK answers a private address itself, every flag false: it's a proxy's, never a member's.
+        verdict = { refuse: false, allowed: [] };
+        note = 'verified unchecked: the page saw a private address, so add your reverse proxy to TRUST_PROXY';
     } else {
         verdict = decide(result, settings.refuse);
         const provider = result.vpn?.provider ? ` (${result.vpn.provider})` : '';

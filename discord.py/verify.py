@@ -130,6 +130,10 @@ async def settle(http, settings, user_id, result, error):
     if result is None:
         verdict = {"refuse": False, "allowed": []}
         note = f"verified unchecked: the lookup failed ({getattr(error, 'kind', None) or 'no address'})"
+    elif getattr(result, "is_bogon", False):
+        # The SDK answers a private address itself, every flag false: it's a proxy's, never a member's.
+        verdict = {"refuse": False, "allowed": []}
+        note = "verified unchecked: the page saw a private address, so add your reverse proxy to TRUST_PROXY"
     else:
         verdict = decide(result, settings["refuse"])
         vpn = getattr(result, "vpn", None)

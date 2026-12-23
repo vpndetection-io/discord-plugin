@@ -136,6 +136,12 @@ test('a failed lookup lets the member in, and tells the moderators it went unche
     assert.match(modPost().body.content, /verified unchecked: the lookup failed \(server_error\)$/);
 });
 
+test('a private address is no check, and the moderators hear what to fix', async () => {
+    assert.equal((await open('172.17.0.1')).status, 200);
+    assert.ok(roleCall());
+    assert.match(modPost().body.content, /verified unchecked: the page saw a private address.*TRUST_PROXY$/);
+});
+
 test('every kind of proxy is a proxy', () => {
     for (const flag of ['isResproxy', 'isDcproxy', 'isIspproxy', 'isMobproxy', 'isPubproxy']) {
         assert.equal(decide({ [flag]: true }, ['proxy']).signal, 'proxy', flag);
