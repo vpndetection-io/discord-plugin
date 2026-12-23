@@ -1,8 +1,11 @@
 import asyncio
 import ipaddress
+import itertools
 import time
 import unittest
 from types import SimpleNamespace
+from contextlib import redirect_stdout
+from io import StringIO
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -12,7 +15,7 @@ from aiohttp.test_utils import TestServer
 from vpndetection.aio import AsyncVPNDetection
 
 from page import create_app
-from verify import VERSION, NamedTransport, decide, make_link
+from verify import VERSION, NamedTransport, decide, make_link, read_settings
 
 MEMBER = 123456789012345678
 SETTINGS = {
@@ -43,9 +46,14 @@ ANSWERS = {
 
 
 class PageTest(unittest.IsolatedAsyncioTestCase):
+    # A link of its own for each test, since the page remembers what each came to.
+    links = itertools.count()
+
     async def asyncSetUp(self):
         self.calls = []
         self.api_down = False
+        self.role_fails = False
+        self.link = make_link(SETTINGS, MEMBER, time.time() + next(self.links))
         # A stand-in for Discord's REST API, recording each call. It answers a role grant 204 with no
         # body, as Discord does, and a message with the message.
         discord_app = web.Application()
@@ -83,7 +91,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         if request.path.endswith("/users/@me"):
             return web.json_response({"id": "1", "username": "bot", "discriminator": "0", "avatar": None})
         if request.method == "PUT":
-            return web.Response(status=204)
+            return web.Response(status=403 if self.role_fails else 204)
         return web.json_response({"id": "1"})
 
     async def api(self, request):
@@ -93,10 +101,11 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
             return web.Response(status=500)
         return web.json_response({**BASE, "ip": ip, **ANSWERS.get(ip, {})})
 
-    async def open(self, ip, link=None):
-        url = urlsplit(link or make_link(SETTINGS, MEMBER))
+    async def open(self, *forwarded, link=None):
+        """Opens a link as the page's proxy passes it on, with a line of X-Forwarded-For for each of `forwarded`."""
+        url = urlsplit(link or self.link)
         target = f"http://127.0.0.1:{self.page.port}{url.path}?{url.query}"
-        async with self.client.get(target, headers={"X-Forwarded-For": ip}) as res:
+        async with self.client.get(target, headers=[("X-Forwarded-For", line) for line in forwarded]) as res:
             return res.status, await res.text()
 
     def role_call(self):
@@ -135,11 +144,35 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.role_call())
         self.assertTrue(self.mod_post()["body"]["content"].endswith("verified, through a privacy relay, which is allowed"))
 
+    async def test_address_a_member_writes_is_never_the_one_checked(self):
+        self.assertEqual((await self.open("8.8.8.8, 45.83.91.1"))[0], 403)
+        self.assertEqual((await self.open("8.8.8.8", "45.83.91.1"))[0], 403)
+
+    async def test_private_address_is_not_checked_and_the_mod_channel_hears_what_to_set(self):
+        self.assertEqual((await self.open("172.17.0.1"))[0], 200)
+        want = "verified unchecked: the page saw a private address, so set TRUST_PROXY"
+        self.assertIn(want, self.mod_post()["body"]["content"])
+
+    async def test_reloading_a_link_tells_discord_nothing_new_until_the_verdict_changes(self):
+        await asyncio.gather(*(self.open("45.83.91.1") for _ in range(3)))
+        self.assertEqual((await self.open("45.83.91.1"))[0], 403)
+        self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 1)
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 2)
+        self.assertIsNotNone(self.role_call())
+
+    async def test_role_discord_refuses_to_grant_can_be_tried_again(self):
+        self.role_fails = True
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 502)
+        self.role_fails = False
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+
     async def test_forged_someone_elses_or_expired_link_changes_nothing(self):
-        link = make_link(SETTINGS, MEMBER).replace(f"u={MEMBER}", "u=987654321098765432")
-        self.assertEqual((await self.open("8.8.8.8", link))[0], 403)
-        self.assertEqual((await self.open("8.8.8.8", make_link(SETTINGS, MEMBER, time.time() - 16 * 60)))[0], 403)
-        self.assertEqual((await self.open("8.8.8.8", "http://page/verify"))[0], 403)
+        forged = self.link.replace(f"u={MEMBER}", "u=987654321098765432")
+        expired = make_link(SETTINGS, MEMBER, time.time() - 16 * 60)
+        for link in (forged, expired, "http://page/verify"):
+            self.assertEqual((await self.open("8.8.8.8", link=link))[0], 403, link)
         self.assertEqual(self.calls, [])
 
     async def test_failed_lookup_lets_the_member_in_and_says_it_went_unchecked(self):
@@ -148,11 +181,16 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.role_call())
         self.assertRegex(self.mod_post()["body"]["content"], r"verified unchecked: the lookup failed \(server_error\)$")
 
-    async def test_private_address_is_no_check_and_the_moderators_hear_what_to_fix(self):
-        self.assertEqual((await self.open("172.17.0.1"))[0], 200)
-        self.assertIsNotNone(self.role_call())
-        self.assertRegex(self.mod_post()["body"]["content"],
-                         r"verified unchecked: the page saw a private address.*TRUST_PROXY$")
+
+class SettingsTest(unittest.TestCase):
+    def test_settings_take_their_defaults(self):
+        read = read_settings({
+            "DISCORD_TOKEN": "x", "GUILD_ID": "1", "VERIFIED_ROLE_ID": "2", "MOD_CHANNEL_ID": "3", "LINK_SECRET": "s",
+            "PUBLIC_URL": "http://page",
+        })
+        self.assertEqual(read["refuse"], ("vpn", "tor", "proxy"))
+        self.assertIn(ipaddress.ip_network("127.0.0.0/8"), read["trust_proxy"])
+        self.assertEqual(read["port"], 3000)
 
 
 class DecideTest(unittest.TestCase):

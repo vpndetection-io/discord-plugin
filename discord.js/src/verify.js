@@ -29,7 +29,7 @@ export function namedFetch(fetchImpl = globalThis.fetch) {
 }
 
 // How long a link works once the bot hands it out.
-const LINK_TTL_MS = 15 * 60 * 1000;
+export const LINK_TTL_MS = 15 * 60 * 1000;
 
 export function readSettings(env) {
     const need = (name) => {
@@ -45,6 +45,8 @@ export function readSettings(env) {
         const known = Object.keys(SIGNALS).join(', ');
         throw new Error(`VPNDETECTION_REFUSE names ${unknown.join(', ')}; it takes ${known}`);
     }
+    const port = Number(env.PORT?.trim() || 3000);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`PORT is ${env.PORT}, not a port`);
     return {
         apiKey: (env.VPNDETECTION_API_KEY ?? '').trim(),
         token: need('DISCORD_TOKEN'),
@@ -53,7 +55,7 @@ export function readSettings(env) {
         modChannelId: need('MOD_CHANNEL_ID'),
         secret: need('LINK_SECRET'),
         publicUrl: need('PUBLIC_URL').replace(/\/+$/, ''),
-        port: Number(env.PORT ?? 3000),
+        port,
         trustProxy: (env.TRUST_PROXY ?? '').trim() || 'loopback',
         refuse,
     };
@@ -87,29 +89,35 @@ export function decide(result, refuse) {
     return refused ? { refuse: true, signal: refused, label: SIGNALS[refused].label } : { refuse: false, allowed };
 }
 
+// What one visit to the page comes to: whether the member is refused, what a refused one reads, and the note the
+// moderators get. A lookup that didn't run verifies the member, and the note says so.
+export function judge(settings, lookup) {
+    const { result, error } = lookup ?? {};
+    if (!result) {
+        return { refuse: false, note: `verified unchecked: the lookup failed (${error?.kind ?? 'no address'})` };
+    }
+    // The address of a proxy TRUST_PROXY doesn't name, never a member's: it would pass every check.
+    if (result.isBogon) {
+        const note = 'verified unchecked: the page saw a private address, so set TRUST_PROXY to your proxy';
+        return { refuse: false, note };
+    }
+    const verdict = decide(result, settings.refuse);
+    if (verdict.refuse) {
+        const provider = verdict.signal === 'vpn' && result.vpn?.provider ? ` (${result.vpn.provider})` : '';
+        return {
+            refuse: true,
+            member: `You're connected through ${verdict.label}. Turn it off, then open your link again.`,
+            note: `refused: connected through ${verdict.label}${provider}`,
+        };
+    }
+    const through = verdict.allowed.map((signal) => SIGNALS[signal].label).join(' and ');
+    return { refuse: false, note: through ? `verified, through ${through}, which is allowed` : 'verified' };
+}
+
 // Grants the role or withholds it, and tells the mod channel either way. The address itself is never
 // posted: moderators see the verdict and the provider, not where the member is.
-export async function settle(rest, settings, userId, lookup) {
-    const { result, error } = lookup ?? {};
-    let verdict;
-    let note;
-    if (!result) {
-        verdict = { refuse: false, allowed: [] };
-        note = `verified unchecked: the lookup failed (${error?.kind ?? 'no address'})`;
-    } else if (result.isBogon) {
-        // The SDK answers a private address itself, every flag false: it's a proxy's, never a member's.
-        verdict = { refuse: false, allowed: [] };
-        note = 'verified unchecked: the page saw a private address, so add your reverse proxy to TRUST_PROXY';
-    } else {
-        verdict = decide(result, settings.refuse);
-        const provider = result.vpn?.provider ? ` (${result.vpn.provider})` : '';
-        note = verdict.refuse
-            ? `refused: connected through ${verdict.label}${verdict.signal === 'vpn' ? provider : ''}`
-            : verdict.allowed.length
-                ? `verified, through ${verdict.allowed.map((s) => SIGNALS[s].label).join(' and ')}, which is allowed`
-                : 'verified';
-    }
-    if (!verdict.refuse) {
+export async function settle(rest, settings, userId, { refuse, note }) {
+    if (!refuse) {
         await rest.put(Routes.guildMemberRole(settings.guildId, userId, settings.roleId), {
             reason: `${USER_AGENT}: ${note}`,
         });
@@ -117,5 +125,4 @@ export async function settle(rest, settings, userId, lookup) {
     await rest.post(Routes.channelMessages(settings.modChannelId), {
         body: { content: `<@${userId}> ${note}`, allowed_mentions: { parse: [] } },
     }).catch((err) => console.error(`couldn't post to the mod channel: ${err.message}`));
-    return { ...verdict, note };
 }
