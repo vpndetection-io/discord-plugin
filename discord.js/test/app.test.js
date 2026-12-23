@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { REST } from 'discord.js';
 import { VPNDetection } from 'vpndetection';
 import { createApp } from '../src/app.js';
-import { makeLink, namedFetch, VERSION } from '../src/verify.js';
+import { decide, makeLink, namedFetch, VERSION } from '../src/verify.js';
 
 const MEMBER = '123456789012345678';
 const settings = {
@@ -134,4 +134,10 @@ test('a failed lookup lets the member in, and tells the moderators it went unche
     assert.equal((await open('8.8.8.8')).status, 200);
     assert.ok(roleCall());
     assert.match(modPost().body.content, /verified unchecked: the lookup failed \(server_error\)$/);
+});
+
+test('every kind of proxy is a proxy', () => {
+    for (const flag of ['isResproxy', 'isDcproxy', 'isIspproxy', 'isMobproxy', 'isPubproxy']) {
+        assert.equal(decide({ [flag]: true }, ['proxy']).signal, 'proxy', flag);
+    }
 });

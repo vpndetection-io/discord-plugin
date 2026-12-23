@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import time
 import unittest
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -11,7 +12,7 @@ from aiohttp.test_utils import TestServer
 from vpndetection.aio import AsyncVPNDetection
 
 from page import create_app
-from verify import VERSION, NamedTransport, make_link
+from verify import VERSION, NamedTransport, decide, make_link
 
 MEMBER = 123456789012345678
 SETTINGS = {
@@ -146,6 +147,12 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertIsNotNone(self.role_call())
         self.assertRegex(self.mod_post()["body"]["content"], r"verified unchecked: the lookup failed \(server_error\)$")
+
+
+class DecideTest(unittest.TestCase):
+    def test_every_kind_of_proxy_is_a_proxy(self):
+        for flag in ("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy"):
+            self.assertEqual(decide(SimpleNamespace(**{flag: True}), ("proxy",))["signal"], "proxy", flag)
 
 
 if __name__ == "__main__":

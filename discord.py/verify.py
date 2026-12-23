@@ -21,7 +21,7 @@ SIGNALS = {
     "vpn": (("is_vpn",), "a VPN"),
     "tor": (("is_tor",), "Tor"),
     "relay": (("is_relay",), "a privacy relay"),
-    "proxy": (("is_resproxy", "is_dcproxy", "is_mobproxy", "is_pubproxy"), "a proxy"),
+    "proxy": (("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy"), "a proxy"),
     "hosting": (("is_hosting",), "a hosting network"),
 }
 
