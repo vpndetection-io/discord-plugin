@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.5 - 2026-12-23
+
+### Fixes
+
+- discord.py: read every X-Forwarded-For line, so a member behind a proxy that adds its own can't choose the address looked up ([`94d48e5`](https://github.com/vpndetection-io/discord-plugin/commit/94d48e570c7b16bfa9590cf7eed69823070e2037))
+- discord.py: start when TRUST_PROXY is unset ([`94d48e5`](https://github.com/vpndetection-io/discord-plugin/commit/94d48e570c7b16bfa9590cf7eed69823070e2037))
+- discord.js: carry on after a button press Discord refuses, and stop when the port is taken ([`94d48e5`](https://github.com/vpndetection-io/discord-plugin/commit/94d48e570c7b16bfa9590cf7eed69823070e2037))
+- Post to the moderators once for each verdict when a member reloads their link ([`94d48e5`](https://github.com/vpndetection-io/discord-plugin/commit/94d48e570c7b16bfa9590cf7eed69823070e2037))
+
 ## 1.0.4 - 2026-12-23
 
 ### Fixes
