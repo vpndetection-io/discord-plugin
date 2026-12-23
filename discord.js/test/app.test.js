@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { REST } from 'discord.js';
 import { VPNDetection } from 'vpndetection';
 import { createApp } from '../src/app.js';
-import { makeLink, namedFetch } from '../src/verify.js';
+import { makeLink, namedFetch, VERSION } from '../src/verify.js';
 
 const MEMBER = '123456789012345678';
 const settings = {
@@ -95,7 +95,8 @@ test('a clean address gets the role, and the mod channel hears it', async () => 
     assert.equal(roleCall().path, `/api/v10/guilds/${settings.guildId}/members/${MEMBER}/roles/${settings.roleId}`);
     assert.equal(modPost().body.content, `<@${MEMBER}> verified`);
     assert.deepEqual(modPost().body.allowed_mentions, { parse: [] });
-    assert.match(calls.find((c) => c.method === 'LOOKUP').agent, /^vpndetection-discord\/1\.0\.2 vpndetection-nodejs\//);
+    const agent = calls.find((c) => c.method === 'LOOKUP').agent;
+    assert.ok(agent.startsWith(`vpndetection-discord/${VERSION} vpndetection-nodejs/`), agent);
 });
 
 test('a VPN is refused, and the mod channel names its provider but never the address', async () => {
