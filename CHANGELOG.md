@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.6 - 2026-12-24
+
+### Fixes
+
+- discord.py: start. Every start stopped with `'flag_value' object has no attribute 'value'` ([`eaf2306`](https://github.com/vpndetection-io/discord-plugin/commit/eaf2306db6fcb4370930654a04e17f0b9bb23f41))
+- Give the role to a member who left, rejoined and opened the same link again: they read "You're verified" and stayed locked out ([`ed06566`](https://github.com/vpndetection-io/discord-plugin/commit/ed0656638af1c5cf6a60009c45853fbce5fe9208))
+- Judge a privacy relay as a relay alone: people on iCloud Private Relay were refused as a proxy, or as hosting, though relays are allowed ([`ed06566`](https://github.com/vpndetection-io/discord-plugin/commit/ed0656638af1c5cf6a60009c45853fbce5fe9208))
+- Name in the moderators' note what your key's answer left unchecked ([`ed06566`](https://github.com/vpndetection-io/discord-plugin/commit/ed0656638af1c5cf6a60009c45853fbce5fe9208))
+- Send the moderators' note again when Discord didn't take it ([`ed06566`](https://github.com/vpndetection-io/discord-plugin/commit/ed0656638af1c5cf6a60009c45853fbce5fe9208)), ([`eaf2306`](https://github.com/vpndetection-io/discord-plugin/commit/eaf2306db6fcb4370930654a04e17f0b9bb23f41))
+- Refuse VPNs, Tor and proxies when `VPNDETECTION_REFUSE` is blank, which used to refuse nobody ([`eaf2306`](https://github.com/vpndetection-io/discord-plugin/commit/eaf2306db6fcb4370930654a04e17f0b9bb23f41))
+- discord.py: take a `TRUST_PROXY` range such as `172.17.0.1/16`, and read a proxy's `::ffff:` address as the IPv4 one it is ([`eaf2306`](https://github.com/vpndetection-io/discord-plugin/commit/eaf2306db6fcb4370930654a04e17f0b9bb23f41))
+- discord.py: refuse a link the Node.js version signed, which never ran out ([`eaf2306`](https://github.com/vpndetection-io/discord-plugin/commit/eaf2306db6fcb4370930654a04e17f0b9bb23f41))
+- Build with `vpndetection` 6.3.0 and 6.4.0, and `vpndetection-express` 3.0.6 ([`ed06566`](https://github.com/vpndetection-io/discord-plugin/commit/ed0656638af1c5cf6a60009c45853fbce5fe9208))
+
 ## 1.0.5 - 2026-12-23
 
 ### Fixes
