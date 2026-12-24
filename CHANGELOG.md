@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.7 - 2026-12-24
+
+### Fixes
+
+- discord.py: trust a proxy that `TRUST_PROXY` names as `::ffff:10.0.0.5`. Every member was looked up as the proxy instead ([`a46e3c5`](https://github.com/vpndetection-io/discord-plugin/commit/a46e3c5df4e78482be0fee8863dd658909246cb6))
+
 ## 1.0.6 - 2026-12-24
 
 ### Fixes

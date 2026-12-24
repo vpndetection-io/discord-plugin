@@ -1,6 +1,6 @@
 {
     "name": "vpndetection-discord",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "private": true,
     "description": "A Discord verification page that keeps VPN, Tor and proxy users out with the VPNDetection API.",
     "license": "MIT",
