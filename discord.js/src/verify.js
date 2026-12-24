@@ -14,6 +14,10 @@ const SIGNALS = {
     hosting: { flags: ['isHosting'], label: 'a hosting network' },
 };
 
+// Many addresses of iCloud Private Relay and company gateways are on hosting networks or seen in proxy pools as well, so
+// neither counts against a relay: `relay` alone says what becomes of its people.
+const NOT_FOR_RELAYS = new Set(['hosting', 'proxy']);
+
 // A relay (iCloud Private Relay, a browser's built-in proxy) is a privacy feature, not a way round a ban,
 // so it is allowed unless a server refuses it. So is hosting, where cloud desktops connect from.
 const DEFAULT_REFUSE = ['vpn', 'tor', 'proxy'];
@@ -80,13 +84,18 @@ function sign(secret, userId, expires) {
     return createHmac('sha256', secret).update(`${userId}.${expires}`).digest('base64url');
 }
 
-// The first refused signal the answer raises. A flag the key doesn't answer is unknown, never clean,
-// and refuses nothing.
+// The first refused signal the answer raises, else the refused ones it can't speak for: a flag the key
+// doesn't answer is unknown, never clean, and refuses nothing.
 export function decide(result, refuse) {
-    const raised = (signal) => SIGNALS[signal].flags.some((flag) => result[flag] === true);
+    const raised = (signal) => !(result.isRelay && NOT_FOR_RELAYS.has(signal))
+        && SIGNALS[signal].flags.some((flag) => result[flag] === true);
     const refused = refuse.find(raised);
     const allowed = Object.keys(SIGNALS).filter((s) => !refuse.includes(s) && raised(s));
-    return refused ? { refuse: true, signal: refused, label: SIGNALS[refused].label } : { refuse: false, allowed };
+    const unanswered = refuse.filter((s) => !(result.isRelay && NOT_FOR_RELAYS.has(s))
+        && SIGNALS[s].flags.every((flag) => result[flag] === undefined));
+    return refused
+        ? { refuse: true, signal: refused, label: SIGNALS[refused].label }
+        : { refuse: false, allowed, unanswered };
 }
 
 // What one visit to the page comes to: whether the member is refused, what a refused one reads, and the note the
@@ -110,19 +119,28 @@ export function judge(settings, lookup) {
             note: `refused: connected through ${verdict.label}${provider}`,
         };
     }
-    const through = verdict.allowed.map((signal) => SIGNALS[signal].label).join(' and ');
-    return { refuse: false, note: through ? `verified, through ${through}, which is allowed` : 'verified' };
+    const named = (signals, word) => signals.map((signal) => SIGNALS[signal].label).join(` ${word} `);
+    const through = verdict.allowed.length ? `, through ${named(verdict.allowed, 'and')}, which is allowed` : '';
+    const unchecked = verdict.unanswered.length ? `, not checked for ${named(verdict.unanswered, 'or')}` : '';
+    return { refuse: false, note: `verified${through}${unchecked}` };
 }
 
-// Grants the role or withholds it, and tells the mod channel either way. The address itself is never
-// posted: moderators see the verdict and the provider, not where the member is.
-export async function settle(rest, settings, userId, { refuse, note }) {
+// Grants the role or withholds it, and tells the mod channel either way, unless it has heard already.
+// Answers whether the channel knows. The address itself is never posted: moderators see the verdict and the
+// provider, not where the member is.
+export async function settle(rest, settings, userId, { refuse, note }, tell = true) {
     if (!refuse) {
         await rest.put(Routes.guildMemberRole(settings.guildId, userId, settings.roleId), {
             reason: `${USER_AGENT}: ${note}`,
         });
     }
-    await rest.post(Routes.channelMessages(settings.modChannelId), {
+    if (!tell) {
+        return true;
+    }
+    return rest.post(Routes.channelMessages(settings.modChannelId), {
         body: { content: `<@${userId}> ${note}`, allowed_mentions: { parse: [] } },
-    }).catch((err) => console.error(`couldn't post to the mod channel: ${err.message}`));
+    }).then(() => true, (err) => {
+        console.error(`couldn't post to the mod channel: ${err.message}`);
+        return false;
+    });
 }

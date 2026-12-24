@@ -3,9 +3,9 @@ import ipaddress
 import itertools
 import time
 import unittest
-from types import SimpleNamespace
 from contextlib import redirect_stdout
 from io import StringIO
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -37,11 +37,17 @@ BASE = {
         "rpki_status": "valid",
     },
 }
+# What a paid plan's answer adds to a free key's.
+PAID = {
+    "is_hosting": False, "is_resproxy": False, "is_dcproxy": False, "is_ispproxy": False, "is_mobproxy": False,
+    "is_pubproxy": False,
+}
 ANSWERS = {
-    "45.83.91.1": {"is_vpn": True, "vpn": {"provider": "nordvpn"}},
-    "185.220.101.1": {"is_tor": True},
-    "172.225.0.1": {"is_relay": True},
-    "8.8.8.8": {},
+    "45.83.91.1": {**PAID, "is_vpn": True, "vpn": {"provider": "nordvpn"}},
+    "185.220.101.1": {**PAID, "is_tor": True},
+    "172.225.0.1": {**PAID, "is_relay": True, "is_hosting": True, "is_resproxy": True},
+    "8.8.8.8": PAID,
+    "73.15.1.2": {},
 }
 
 
@@ -53,6 +59,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.calls = []
         self.api_down = False
         self.role_fails = False
+        self.post_fails = False
         self.link = make_link(SETTINGS, MEMBER, time.time() + next(self.links))
         # A stand-in for Discord's REST API, recording each call. It answers a role grant 204 with no
         # body, as Discord does, and a message with the message.
@@ -73,8 +80,8 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
             "test", base_url=f"http://127.0.0.1:{self.api_server.port}", cache=False, retries=0,
             transport=NamedTransport(),
         )
-        settings = {**SETTINGS, "trust_proxy": [ipaddress.ip_network("127.0.0.0/8")]}
-        self.page = TestServer(create_app(settings, self.http, self.lookups), host="127.0.0.1")
+        self.settings = {**SETTINGS, "trust_proxy": [ipaddress.ip_network("127.0.0.0/8")]}
+        self.page = TestServer(create_app(self.settings, self.http, self.lookups), host="127.0.0.1")
         await self.page.start_server()
         self.client = aiohttp.ClientSession()
 
@@ -91,8 +98,10 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         if request.path.endswith("/users/@me"):
             return web.json_response({"id": "1", "username": "bot", "discriminator": "0", "avatar": None})
         if request.method == "PUT":
-            return web.Response(status=403 if self.role_fails else 204)
-        return web.json_response({"id": "1"})
+            status = 403 if self.role_fails else 204
+            self.role_fails = self.role_fails is True
+            return web.Response(status=status)
+        return web.json_response({"id": "1"}, status=403 if self.post_fails else 200)
 
     async def api(self, request):
         ip = request.path.rsplit("/", 1)[-1]
@@ -160,6 +169,38 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 2)
         self.assertIsNotNone(self.role_call())
+
+    async def test_member_who_left_and_rejoined_gets_the_role_again_from_the_same_link(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual([c["method"] for c in self.calls if c["method"] in ("PUT", "POST")], ["PUT", "POST", "PUT"])
+
+    async def test_of_two_opens_at_once_a_refused_role_never_hides_the_other_from_the_moderators(self):
+        self.role_fails = "once"
+        with redirect_stdout(StringIO()):
+            opened = await asyncio.gather(self.open("8.8.8.8"), self.open("8.8.8.8"))
+        self.assertEqual(any(status == 200 for status, _ in opened), self.mod_post() is not None)
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 1)
+
+    async def test_a_message_the_mod_channel_did_not_take_is_sent_again_at_the_next_open(self):
+        self.post_fails = True
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.post_fails = False
+        for _ in range(2):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 2)
+
+    async def test_a_relay_is_refused_as_a_relay_alone(self):
+        self.settings["refuse"] = ("proxy", "hosting")
+        self.assertEqual((await self.open("172.225.0.1"))[0], 200)
+        self.settings["refuse"] = ("proxy", "relay")
+        self.assertEqual((await self.open("172.225.0.1"))[0], 403)
+
+    async def test_the_note_names_what_the_keys_answer_left_unchecked(self):
+        self.assertEqual((await self.open("73.15.1.2"))[0], 200)
+        self.assertTrue(self.mod_post()["body"]["content"].endswith("> verified, not checked for a proxy"))
 
     async def test_role_discord_refuses_to_grant_can_be_tried_again(self):
         self.role_fails = True

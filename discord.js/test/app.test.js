@@ -24,17 +24,23 @@ const BASE = {
         asn: 64500, name: 'Example', domain: 'example.com', prefix: '192.0.2.0/24', country: 'US', rpki_status: 'valid',
     },
 };
+// What a paid plan's answer adds to a free key's.
+const PAID = {
+    is_hosting: false, is_resproxy: false, is_dcproxy: false, is_ispproxy: false, is_mobproxy: false, is_pubproxy: false,
+};
 const ANSWERS = {
-    '45.83.91.1': { is_vpn: true, vpn: { provider: 'nordvpn' } },
-    '185.220.101.1': { is_vpn: false, is_tor: true },
-    '172.225.0.1': { is_vpn: false, is_relay: true },
-    '8.8.8.8': { is_vpn: false },
+    '45.83.91.1': { ...PAID, is_vpn: true, vpn: { provider: 'nordvpn' } },
+    '185.220.101.1': { ...PAID, is_tor: true },
+    '172.225.0.1': { ...PAID, is_relay: true, is_hosting: true, is_resproxy: true },
+    '8.8.8.8': PAID,
+    '73.15.1.2': {},
 };
 
 let discord;
 let api;
 let apiDown = false;
 let roleFails = false;
+let postFails = false;
 let calls = [];
 let page;
 // A link of its own for each test, since the page remembers what each came to.
@@ -56,8 +62,12 @@ before(async () => {
         req.on('end', () => {
             calls.push({ method: req.method, path: req.url, body: body ? JSON.parse(body) : undefined });
             // Discord answers a role grant 204 with no body, and a message with the message.
-            if (req.method === 'PUT') return void res.writeHead(roleFails ? 403 : 204).end();
-            res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"id":"1"}');
+            if (req.method === 'PUT') {
+                res.writeHead(roleFails ? 403 : 204).end();
+                roleFails = roleFails === 'once' ? false : roleFails;
+                return;
+            }
+            res.writeHead(postFails ? 403 : 200, { 'Content-Type': 'application/json' }).end('{"id":"1"}');
         });
     });
     api = await listen((req, res) => {
@@ -154,6 +164,29 @@ test('reloading a link tells Discord nothing new, until the verdict changes', as
     assert.ok(roleCall());
 });
 
+test('a member who left and rejoined gets the role again from the same link', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal(calls.filter((c) => c.method === 'PUT').length, 2);
+    assert.equal(calls.filter((c) => c.path === modPath).length, 1);
+});
+
+test('of two opens at once, one whose role Discord refuses never hides the other from the moderators', async () => {
+    roleFails = 'once';
+    const opened = await Promise.all([open('8.8.8.8'), open('8.8.8.8')]);
+    assert.equal(opened.some((o) => o.status === 200), modPost() !== undefined);
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal(calls.filter((c) => c.path === modPath).length, 1);
+});
+
+test('a message the mod channel didn\'t take is sent again at the next open', async () => {
+    postFails = true;
+    assert.equal((await open('8.8.8.8')).status, 200);
+    postFails = false;
+    for (let i = 0; i < 2; i += 1) assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal(calls.filter((c) => c.path === modPath).length, 2);
+});
+
 test('a role Discord refuses to grant can be tried again', async () => {
     roleFails = true;
     assert.equal((await open('8.8.8.8')).status, 502);
@@ -185,6 +218,20 @@ test('a failed lookup lets the member in, and tells the moderators it went unche
     assert.equal((await open('8.8.8.8')).status, 200);
     assert.ok(roleCall());
     assert.match(modPost().body.content, /verified unchecked: the lookup failed \(server_error\)$/);
+});
+
+test('a relay is refused as a relay alone, never as a proxy or hosting', async (t) => {
+    t.after(() => { settings.refuse = ['vpn', 'tor', 'proxy']; });
+    settings.refuse = ['proxy', 'hosting'];
+    assert.equal((await open('172.225.0.1')).status, 200);
+    settings.refuse = ['proxy', 'relay'];
+    assert.equal((await open('172.225.0.1')).status, 403);
+    assert.match(modPost().body.content, /through a privacy relay/);
+});
+
+test('the note names what the key\'s answer left unchecked', async () => {
+    assert.equal((await open('73.15.1.2')).status, 200);
+    assert.match(modPost().body.content, /> verified, not checked for a proxy$/);
 });
 
 test('every kind of proxy is a proxy', () => {

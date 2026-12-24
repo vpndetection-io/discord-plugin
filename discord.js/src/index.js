@@ -7,7 +7,7 @@ import { namedFetch, readSettings } from './verify.js';
 
 const settings = readSettings(process.env);
 if (!settings.apiKey) {
-    console.error('VPNDETECTION_API_KEY is not set, so every member is verified unchecked');
+    console.error('VPNDETECTION_API_KEY is not set, so only some members are checked for a VPN');
 }
 
 const lookups = new VPNDetection({ apiKey: settings.apiKey, fetch: namedFetch() });

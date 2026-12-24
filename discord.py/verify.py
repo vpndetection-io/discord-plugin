@@ -25,6 +25,10 @@ SIGNALS = {
     "hosting": (("is_hosting",), "a hosting network"),
 }
 
+# Many addresses of iCloud Private Relay and company gateways are on hosting networks or seen in proxy pools as well, so
+# neither counts against a relay: `relay` alone says what becomes of its people.
+NOT_FOR_RELAYS = {"hosting", "proxy"}
+
 # A relay (iCloud Private Relay, a browser's built-in proxy) is a privacy feature, not a way round a ban,
 # so it is allowed unless a server refuses it. So is hosting, where cloud desktops connect from.
 DEFAULT_REFUSE = ("vpn", "tor", "proxy")
@@ -115,16 +119,26 @@ def client_address(peer, forwarded, trusted):
 
 
 def decide(result, refuse):
-    """The first refused signal the answer raises. A flag the key doesn't answer is unknown, never
-    clean, and refuses nothing."""
+    """The first refused signal the answer raises, else the refused ones it can't speak for: a flag the
+    key doesn't answer is unknown, never clean, and refuses nothing."""
+
+    def counts(signal):
+        return not (getattr(result, "is_relay", None) and signal in NOT_FOR_RELAYS)
 
     def raised(signal):
-        return any(getattr(result, flag, None) is True for flag in SIGNALS[signal][0])
+        return counts(signal) and any(getattr(result, flag, None) is True for flag in SIGNALS[signal][0])
+
+    def unanswered(signal):
+        return counts(signal) and all(getattr(result, flag, None) is None for flag in SIGNALS[signal][0])
 
     for signal in refuse:
         if raised(signal):
             return {"refuse": True, "signal": signal, "label": SIGNALS[signal][1]}
-    return {"refuse": False, "allowed": [s for s in SIGNALS if s not in refuse and raised(s)]}
+    return {
+        "refuse": False,
+        "allowed": [s for s in SIGNALS if s not in refuse and raised(s)],
+        "unanswered": [s for s in refuse if unanswered(s)],
+    }
 
 
 def judge(settings, result, error):
@@ -147,15 +161,24 @@ def judge(settings, result, error):
             "note": f"refused: connected through {verdict['label']}{provider}",
         }
     through = " and ".join(SIGNALS[s][1] for s in verdict["allowed"])
-    return {"refuse": False, "note": f"verified, through {through}, which is allowed" if through else "verified"}
+    unchecked = " or ".join(SIGNALS[s][1] for s in verdict["unanswered"])
+    note = "verified"
+    if through:
+        note += f", through {through}, which is allowed"
+    if unchecked:
+        note += f", not checked for {unchecked}"
+    return {"refuse": False, "note": note}
 
 
-async def settle(http, settings, user_id, verdict):
-    """Grants the role or withholds it, and tells the mod channel either way. The address itself is
-    never posted: moderators see the verdict and the provider, not where the member is."""
+async def settle(http, settings, user_id, verdict, tell=True):
+    """Grants the role or withholds it, and tells the mod channel either way, unless it has heard already.
+    Answers whether the channel knows. The address itself is never posted: moderators see the verdict and the
+    provider, not where the member is."""
     note = verdict["note"]
     if not verdict["refuse"]:
         await http.add_role(settings["guild_id"], user_id, settings["role_id"], reason=f"{USER_AGENT}: {note}")
+    if not tell:
+        return True
     try:
         message = handle_message_parameters(
             content=f"<@{user_id}> {note}", allowed_mentions=discord.AllowedMentions.none(),
@@ -164,3 +187,5 @@ async def settle(http, settings, user_id, verdict):
             await http.send_message(settings["mod_channel_id"], params=params)
     except Exception as err:  # The member is already settled, whatever became of the note.
         print(f"couldn't post to the mod channel: {err}")
+        return False
+    return True

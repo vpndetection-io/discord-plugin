@@ -25,7 +25,7 @@ async def main():
         await post_button(bot, settings, sys.argv[2:])
         return
     if not settings["api_key"]:
-        print("VPNDETECTION_API_KEY is not set, so every member is verified unchecked")
+        print("VPNDETECTION_API_KEY is not set, so only some members are checked for a VPN")
     lookups = AsyncVPNDetection(settings["api_key"] or None, timeout=2.5, retries=0, transport=NamedTransport())
 
     @bot.event
