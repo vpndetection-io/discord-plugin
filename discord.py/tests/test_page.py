@@ -242,6 +242,8 @@ class SettingsTest(unittest.TestCase):
         read = read_settings({**env, "VPNDETECTION_REFUSE": " ", "TRUST_PROXY": "loopback, 172.17.0.1/16"})
         self.assertEqual(read["refuse"], ("vpn", "tor", "proxy"))
         self.assertIn(ipaddress.ip_network("172.17.0.0/16"), read["trust_proxy"])
+        mapped = read_settings({**env, "TRUST_PROXY": "::ffff:10.0.0.5"})["trust_proxy"]
+        self.assertEqual(client_address("::ffff:10.0.0.5", "8.8.8.8", mapped), "8.8.8.8")
         with self.assertRaisesRegex(SystemExit, "TRUST_PROXY"):
             read_settings({**env, "TRUST_PROXY": "localhost"})
 

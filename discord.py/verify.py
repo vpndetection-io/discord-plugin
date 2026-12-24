@@ -40,6 +40,15 @@ LOOPBACK = {"loopback": [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_netwo
 LINK_TTL_S = 15 * 60
 
 
+def read_network(name):
+    network = ipaddress.ip_network(name, strict=False)
+    # ::ffff:10.0.0.5 is an IPv4 address, as client_address reads each hop.
+    mapped = getattr(network.network_address, "ipv4_mapped", None)
+    if mapped and network.prefixlen >= 96:
+        return ipaddress.ip_network((mapped, network.prefixlen - 96), strict=False)
+    return network
+
+
 def read_settings(env=os.environ):
     def need(name):
         value = env.get(name, "").strip()
@@ -53,7 +62,7 @@ def read_settings(env=os.environ):
         raise SystemExit(f"VPNDETECTION_REFUSE names {', '.join(unknown)}; it takes {', '.join(SIGNALS)}")
     trust = [n.strip() for n in (env.get("TRUST_PROXY", "").strip() or "loopback").split(",") if n.strip()]
     try:
-        trusted = [n for name in trust for n in LOOPBACK.get(name) or [ipaddress.ip_network(name, strict=False)]]
+        trusted = [n for name in trust for n in LOOPBACK.get(name) or [read_network(name)]]
     except ValueError as err:
         raise SystemExit(f"TRUST_PROXY takes loopback, addresses and ranges: {err}") from None
     port = env.get("PORT", "").strip() or "3000"
