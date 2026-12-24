@@ -14,8 +14,9 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from vpndetection.aio import AsyncVPNDetection
 
+from main import new_client
 from page import create_app
-from verify import VERSION, NamedTransport, decide, make_link, read_settings
+from verify import VERSION, NamedTransport, _sign, client_address, decide, make_link, read_link, read_settings
 
 MEMBER = 123456789012345678
 SETTINGS = {
@@ -232,6 +233,29 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(read["refuse"], ("vpn", "tor", "proxy"))
         self.assertIn(ipaddress.ip_network("127.0.0.0/8"), read["trust_proxy"])
         self.assertEqual(read["port"], 3000)
+
+    def test_a_blank_refuse_is_the_default_and_a_proxys_range_is_read_as_express_does(self):
+        env = {
+            "DISCORD_TOKEN": "x", "GUILD_ID": "1", "VERIFIED_ROLE_ID": "2", "MOD_CHANNEL_ID": "3", "LINK_SECRET": "s",
+            "PUBLIC_URL": "http://page",
+        }
+        read = read_settings({**env, "VPNDETECTION_REFUSE": " ", "TRUST_PROXY": "loopback, 172.17.0.1/16"})
+        self.assertEqual(read["refuse"], ("vpn", "tor", "proxy"))
+        self.assertIn(ipaddress.ip_network("172.17.0.0/16"), read["trust_proxy"])
+        with self.assertRaisesRegex(SystemExit, "TRUST_PROXY"):
+            read_settings({**env, "TRUST_PROXY": "localhost"})
+
+    def test_the_bot_can_be_made(self):
+        self.assertTrue(new_client().intents.guilds)
+
+    def test_a_proxy_named_as_ipv4_in_ipv6_is_trusted_as_the_ipv4(self):
+        trusted = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("10.0.0.0/8")]
+        self.assertEqual(client_address("127.0.0.1", "8.8.8.8, ::ffff:10.0.0.5", trusted), "8.8.8.8")
+
+    def test_a_link_the_node_version_signed_is_no_link_here(self):
+        sent = int(time.time() + 600) * 1000
+        query = {"u": str(MEMBER), "e": str(sent), "s": _sign("s", MEMBER, sent)}
+        self.assertIsNone(read_link("s", query))
 
 
 class DecideTest(unittest.TestCase):

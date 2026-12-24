@@ -199,7 +199,7 @@ test('settings take their defaults, and a port that can\'t be one stops the star
         DISCORD_TOKEN: 'x', GUILD_ID: '1', VERIFIED_ROLE_ID: '2', MOD_CHANNEL_ID: '3', LINK_SECRET: 's',
         PUBLIC_URL: 'http://page',
     };
-    const read = readSettings({ ...env, PORT: '' });
+    const read = readSettings({ ...env, PORT: '', VPNDETECTION_REFUSE: ' ' });
     assert.deepEqual([read.port, read.trustProxy, read.refuse], [3000, 'loopback', ['vpn', 'tor', 'proxy']]);
     assert.throws(() => readSettings({ ...env, PORT: 'http' }), /PORT is http/);
 });

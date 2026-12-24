@@ -41,9 +41,8 @@ export function readSettings(env) {
         if (!value) throw new Error(`${name} is not set`);
         return value;
     };
-    const refuse = env.VPNDETECTION_REFUSE === undefined
-        ? DEFAULT_REFUSE
-        : env.VPNDETECTION_REFUSE.split(',').map((s) => s.trim()).filter(Boolean);
+    const named = (env.VPNDETECTION_REFUSE ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const refuse = named.length ? named : DEFAULT_REFUSE;
     const unknown = refuse.filter((s) => !(s in SIGNALS));
     if (unknown.length) {
         const known = Object.keys(SIGNALS).join(', ');

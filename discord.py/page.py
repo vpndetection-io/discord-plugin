@@ -20,8 +20,8 @@ def create_app(settings, http, lookups):
         note, done = settled.get(link, (None, None))
         # Shielded: a member who closes the page has still been verified.
         if note == verdict["note"]:
-            await asyncio.shield(done)
-            await asyncio.shield(settle(http, settings, user_id, verdict, tell=False))
+            told = await asyncio.shield(done)
+            await asyncio.shield(settle(http, settings, user_id, verdict, tell=not told))
             return
         done = asyncio.ensure_future(settle(http, settings, user_id, verdict))
         settled[link] = (verdict["note"], done)

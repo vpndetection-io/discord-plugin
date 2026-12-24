@@ -17,8 +17,8 @@ export function createApp({ settings, rest, client }) {
     const settleLink = async (link, userId, verdict) => {
         const before = settled.get(link);
         if (before?.note === verdict.note) {
-            await before.done;
-            await settle(rest, settings, userId, verdict, false);
+            const told = await before.done;
+            await settle(rest, settings, userId, verdict, !told);
             return;
         }
         const done = settle(rest, settings, userId, verdict);

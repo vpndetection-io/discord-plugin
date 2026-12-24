@@ -72,9 +72,9 @@ The last row happens when a lookup takes more than 2.5 seconds, when your key is
 VPNDETECTION_REFUSE=vpn,tor
 ```
 
-It sounds backwards, but on a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Some of [iCloud Private Relay's addresses](https://docs.vpndetection.io/guides/relays?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) are marked too. Those members would be told to turn off a proxy they don't have. With `proxy` left out they get the role, your moderators read `verified, through a proxy, which is allowed`, and a person can look twice.
+It sounds backwards, but on a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Those members would be told to turn off a proxy they don't have. With `proxy` left out they get the role, your moderators read `verified, through a proxy, which is allowed`, and a person can look twice.
 
-`relay` refuses iPhone users with Private Relay. `hosting` refuses many of them too, since most relays run on servers, and with them people on a cloud desktop or behind a company gateway. Both are off for that reason.
+`relay` refuses iPhone users with [iCloud Private Relay](https://docs.vpndetection.io/guides/relays?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) and people behind a company gateway, and `hosting` refuses people on a cloud desktop. Both are off for that reason. Neither `hosting` nor `proxy` counts against a relay, even where its address is marked as one.
 
 ## What this doesn't stop
 
@@ -86,7 +86,7 @@ Each is a line in `.env`.
 
 | Setting | What goes there |
 | --- | --- |
-| `VPNDETECTION_API_KEY` | Your key. Don't run the page without it, or members on a VPN are verified and the note looks as if they had been checked. |
+| `VPNDETECTION_API_KEY` | Your key. Don't run the page without it, or some members on a VPN are verified with `not checked for a VPN` in the note. |
 | `DISCORD_TOKEN` | The bot's token. |
 | `GUILD_ID` | Your server's ID. |
 | `VERIFIED_ROLE_ID` | The ID of the role a verified member gets. |
@@ -105,7 +105,7 @@ When a member opens their link, the page sends the address they come from to `ht
 
 ## Other Libraries
 
-There are official VPNDetection client libraries available for many languages including PHP, Python, Go, Java, and Ruby. See our GitHub at https://github.com/vpndetection-io for more.
+There are official VPNDetection client libraries available for many languages including PHP, Python, Go, Java, Ruby, and many popular frameworks such as Django, Rails, and Laravel. See our GitHub at https://github.com/vpndetection-io for more.
 
 ## About VPNDetection
 
