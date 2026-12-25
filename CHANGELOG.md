@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.8 - 2026-12-25
+
+### Fixes
+
+- Take `vpndetection` 6.4.0 and `vpndetection-express` 3.0.7 for discord.js, and `vpndetection` 6.5.0 for discord.py: text that is no IP address is refused before anything is sent ([`3bb7b02`](https://github.com/vpndetection-io/discord-plugin/commit/3bb7b0211642163c7a1d470bb83825a712832709))
+
 ## 1.0.7 - 2026-12-24
 
 ### Fixes
