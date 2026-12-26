@@ -41,12 +41,13 @@ BASE = {
 # What a paid plan's answer adds to a free key's.
 PAID = {
     "is_hosting": False, "is_resproxy": False, "is_dcproxy": False, "is_ispproxy": False, "is_mobproxy": False,
-    "is_pubproxy": False,
+    "is_pubproxy": False, "is_carrier": False,
 }
 ANSWERS = {
     "45.83.91.1": {**PAID, "is_vpn": True, "vpn": {"provider": "nordvpn"}},
     "185.220.101.1": {**PAID, "is_tor": True},
     "172.225.0.1": {**PAID, "is_relay": True, "is_hosting": True, "is_resproxy": True},
+    "172.58.0.1": {**PAID, "is_carrier": True, "is_mobproxy": True},
     "8.8.8.8": PAID,
     "73.15.1.2": {},
 }
@@ -198,6 +199,15 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("172.225.0.1"))[0], 200)
         self.settings["refuse"] = ("proxy", "relay")
         self.assertEqual((await self.open("172.225.0.1"))[0], 403)
+
+    async def test_a_proxy_on_a_phone_network_is_refused_as_phoneproxy_alone(self):
+        self.assertEqual((await self.open("172.58.0.1"))[0], 200)
+        want = "verified, through a proxy on a phone network, which is allowed"
+        self.assertTrue(self.mod_post()["body"]["content"].endswith(want))
+        self.settings["refuse"] = ("vpn", "tor", "proxy", "phoneproxy")
+        self.calls.clear()
+        self.assertEqual((await self.open("172.58.0.1"))[0], 403)
+        self.assertTrue(self.mod_post()["body"]["content"].endswith("connected through a proxy on a phone network"))
 
     async def test_the_note_names_what_the_keys_answer_left_unchecked(self):
         self.assertEqual((await self.open("73.15.1.2"))[0], 200)

@@ -16,18 +16,21 @@ from discord.http import handle_message_parameters
 VERSION = "1.0.8"
 USER_AGENT = f"vpndetection-discord/{VERSION}"
 
+PROXY_FLAGS = ("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy")
+
 # Each signal a server can refuse, the flags that raise it, and how a message names it.
 SIGNALS = {
     "vpn": (("is_vpn",), "a VPN"),
     "tor": (("is_tor",), "Tor"),
     "relay": (("is_relay",), "a privacy relay"),
-    "proxy": (("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy"), "a proxy"),
+    "proxy": (PROXY_FLAGS, "a proxy"),
+    "phoneproxy": (PROXY_FLAGS, "a proxy on a phone network"),
     "hosting": (("is_hosting",), "a hosting network"),
 }
 
 # Many addresses of iCloud Private Relay and company gateways are on hosting networks or seen in proxy pools as well, so
 # neither counts against a relay: `relay` alone says what becomes of its people.
-NOT_FOR_RELAYS = {"hosting", "proxy"}
+NOT_FOR_RELAYS = {"hosting", "proxy", "phoneproxy"}
 
 # A relay (iCloud Private Relay, a browser's built-in proxy) is a privacy feature, not a way round a ban,
 # so it is allowed unless a server refuses it. So is hosting, where cloud desktops connect from.
@@ -139,7 +142,14 @@ def decide(result, refuse):
     key doesn't answer is unknown, never clean, and refuses nothing."""
 
     def counts(signal):
-        return not (getattr(result, "is_relay", None) and signal in NOT_FOR_RELAYS)
+        if getattr(result, "is_relay", None) and signal in NOT_FOR_RELAYS:
+            return False
+        # A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for
+        # all of them, so `proxy` leaves those addresses to `phoneproxy`.
+        carrier = getattr(result, "is_carrier", None)
+        if signal == "proxy":
+            return carrier is not True
+        return signal != "phoneproxy" or carrier is not False
 
     def raised(signal):
         return counts(signal) and any(getattr(result, flag, None) is True for flag in SIGNALS[signal][0])

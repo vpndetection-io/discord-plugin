@@ -66,15 +66,15 @@ The last row happens when a lookup takes more than 2.5 seconds, when your key is
 
 ## Choose who is refused
 
-`VPNDETECTION_REFUSE` starts as `vpn,tor,proxy`. With a free key that comes down to VPNs and Tor, since the proxy flags take [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) that answers them. The day your key does answer them, change it to this:
+`VPNDETECTION_REFUSE` starts as `vpn,tor,proxy`. With a free key that comes down to VPNs and Tor, since the proxy flags take [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) that answers them.
+
+On a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Those members would be told to turn off a proxy they don't have, so `proxy` lets them by. They get the role, your moderators read `verified, through a proxy on a phone network, which is allowed`, and a person can look twice. Most proxies that do run on phones get in that way too. If your moderators see too many of them, refuse those as well:
 
 ```text
-VPNDETECTION_REFUSE=vpn,tor
+VPNDETECTION_REFUSE=vpn,tor,proxy,phoneproxy
 ```
 
-It sounds backwards, but on a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Those members would be told to turn off a proxy they don't have. With `proxy` left out they get the role, your moderators read `verified, through a proxy, which is allowed`, and a person can look twice.
-
-`relay` refuses iPhone users with [iCloud Private Relay](https://docs.vpndetection.io/guides/relays?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) and people behind a company gateway, and `hosting` refuses people on a cloud desktop. Both are off for that reason. Neither `hosting` nor `proxy` counts against a relay, even where its address is marked as one.
+`relay` refuses iPhone users with [iCloud Private Relay](https://docs.vpndetection.io/guides/relays?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) and people behind a company gateway, and `hosting` refuses people on a cloud desktop. Both are off for that reason. Neither `hosting` nor the two proxy words count against a relay, even where its address is marked as one.
 
 ## What this doesn't stop
 
@@ -95,7 +95,7 @@ Each is a line in `.env`.
 | `LINK_SECRET` | A long random string, for instance from `openssl rand -hex 32`. It signs the links, so nobody can make one for somebody else. |
 | `PORT` | The port the page listens on. `3000` if you leave it out. |
 | `TRUST_PROXY` | Your proxies' addresses and ranges, separated by commas. `loopback`, a proxy on the same machine, if you leave it out. |
-| `VPNDETECTION_REFUSE` | Any of `vpn`, `tor`, `relay`, `proxy` and `hosting`, separated by commas. |
+| `VPNDETECTION_REFUSE` | Any of `vpn`, `tor`, `relay`, `proxy`, `phoneproxy` and `hosting`, separated by commas. |
 
 Discord shows those IDs once you turn on Developer Mode in your user settings: right-click the server, the role or the channel.
 

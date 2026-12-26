@@ -27,11 +27,13 @@ const BASE = {
 // What a paid plan's answer adds to a free key's.
 const PAID = {
     is_hosting: false, is_resproxy: false, is_dcproxy: false, is_ispproxy: false, is_mobproxy: false, is_pubproxy: false,
+    is_carrier: false,
 };
 const ANSWERS = {
     '45.83.91.1': { ...PAID, is_vpn: true, vpn: { provider: 'nordvpn' } },
     '185.220.101.1': { ...PAID, is_tor: true },
     '172.225.0.1': { ...PAID, is_relay: true, is_hosting: true, is_resproxy: true },
+    '172.58.0.1': { ...PAID, is_carrier: true, is_mobproxy: true },
     '8.8.8.8': PAID,
     '73.15.1.2': {},
 };
@@ -227,6 +229,16 @@ test('a relay is refused as a relay alone, never as a proxy or hosting', async (
     settings.refuse = ['proxy', 'relay'];
     assert.equal((await open('172.225.0.1')).status, 403);
     assert.match(modPost().body.content, /through a privacy relay/);
+});
+
+test('a proxy on a phone network is refused as phoneproxy alone', async (t) => {
+    t.after(() => { settings.refuse = ['vpn', 'tor', 'proxy']; });
+    assert.equal((await open('172.58.0.1')).status, 200);
+    assert.match(modPost().body.content, /verified, through a proxy on a phone network, which is allowed$/);
+    settings.refuse = ['vpn', 'tor', 'proxy', 'phoneproxy'];
+    calls = [];
+    assert.equal((await open('172.58.0.1')).status, 403);
+    assert.match(modPost().body.content, /refused: connected through a proxy on a phone network$/);
 });
 
 test('the note names what the key\'s answer left unchecked', async () => {

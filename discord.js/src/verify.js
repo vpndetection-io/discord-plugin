@@ -5,18 +5,21 @@ import { Routes } from 'discord.js';
 export const VERSION = '1.0.8';
 export const USER_AGENT = `vpndetection-discord/${VERSION}`;
 
+const PROXY_FLAGS = ['isResproxy', 'isDcproxy', 'isIspproxy', 'isMobproxy', 'isPubproxy'];
+
 // Each signal a server can refuse, the flags that raise it, and how a message names it.
 const SIGNALS = {
     vpn: { flags: ['isVpn'], label: 'a VPN' },
     tor: { flags: ['isTor'], label: 'Tor' },
     relay: { flags: ['isRelay'], label: 'a privacy relay' },
-    proxy: { flags: ['isResproxy', 'isDcproxy', 'isIspproxy', 'isMobproxy', 'isPubproxy'], label: 'a proxy' },
+    proxy: { flags: PROXY_FLAGS, label: 'a proxy' },
+    phoneproxy: { flags: PROXY_FLAGS, label: 'a proxy on a phone network' },
     hosting: { flags: ['isHosting'], label: 'a hosting network' },
 };
 
 // Many addresses of iCloud Private Relay and company gateways are on hosting networks or seen in proxy pools as well, so
 // neither counts against a relay: `relay` alone says what becomes of its people.
-const NOT_FOR_RELAYS = new Set(['hosting', 'proxy']);
+const NOT_FOR_RELAYS = new Set(['hosting', 'proxy', 'phoneproxy']);
 
 // A relay (iCloud Private Relay, a browser's built-in proxy) is a privacy feature, not a way round a ban,
 // so it is allowed unless a server refuses it. So is hosting, where cloud desktops connect from.
@@ -83,14 +86,21 @@ function sign(secret, userId, expires) {
     return createHmac('sha256', secret).update(`${userId}.${expires}`).digest('base64url');
 }
 
+// A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for all of
+// them, so `proxy` leaves those addresses to `phoneproxy`.
+function counts(signal, result) {
+    if (result.isRelay && NOT_FOR_RELAYS.has(signal)) return false;
+    if (signal === 'proxy') return !result.isCarrier;
+    return signal !== 'phoneproxy' || result.isCarrier !== false;
+}
+
 // The first refused signal the answer raises, else the refused ones it can't speak for: a flag the key
 // doesn't answer is unknown, never clean, and refuses nothing.
 export function decide(result, refuse) {
-    const raised = (signal) => !(result.isRelay && NOT_FOR_RELAYS.has(signal))
-        && SIGNALS[signal].flags.some((flag) => result[flag] === true);
+    const raised = (signal) => counts(signal, result) && SIGNALS[signal].flags.some((flag) => result[flag] === true);
     const refused = refuse.find(raised);
     const allowed = Object.keys(SIGNALS).filter((s) => !refuse.includes(s) && raised(s));
-    const unanswered = refuse.filter((s) => !(result.isRelay && NOT_FOR_RELAYS.has(s))
+    const unanswered = refuse.filter((s) => counts(s, result)
         && SIGNALS[s].flags.every((flag) => result[flag] === undefined));
     return refused
         ? { refuse: true, signal: refused, label: SIGNALS[refused].label }
