@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.0 - 2026-12-26
+
+### Features
+
+- Verify members on a phone network where one phone with a proxy app marks the address they all share. `proxy` no longer refuses a residential or mobile proxy there, and that includes proxies that really run on somebody's phone. Your moderators read which it was, and adding `phoneproxy` to `VPNDETECTION_REFUSE` refuses them again ([`647d0dc`](https://github.com/vpndetection-io/discord-plugin/commit/647d0dc2da3e6b6b89cc64ed0ba82c019f74126b)), ([`8f073af`](https://github.com/vpndetection-io/discord-plugin/commit/8f073af09e05b530311b278cd0e0fbc2b2398819))
+
+### Fixes
+
+- Take vpndetection 6.4.1 and vpndetection-express 3.0.8 in discord.js, which know eight more crawlers ([`84f396f`](https://github.com/vpndetection-io/discord-plugin/commit/84f396f7ba6561cbfe0cc94ef7fe242a65059939))
+
 ## 1.0.8 - 2026-12-25
 
 ### Fixes

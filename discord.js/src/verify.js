@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Routes } from 'discord.js';
 
 // The example's own version, held to CHANGELOG.md's newest by check.sh. The User-Agent names it first.
-export const VERSION = '1.0.8';
+export const VERSION = '1.1.0';
 export const USER_AGENT = `vpndetection-discord/${VERSION}`;
 
 // The two kinds a phone with a proxy app is seen as. The others are servers, on whatever network.
