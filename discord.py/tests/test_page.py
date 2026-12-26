@@ -48,6 +48,7 @@ ANSWERS = {
     "185.220.101.1": {**PAID, "is_tor": True},
     "172.225.0.1": {**PAID, "is_relay": True, "is_hosting": True, "is_resproxy": True},
     "172.58.0.1": {**PAID, "is_carrier": True, "is_mobproxy": True},
+    "172.58.0.2": {**PAID, "is_carrier": True, "is_ispproxy": True},
     "8.8.8.8": PAID,
     "73.15.1.2": {},
 }
@@ -204,6 +205,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("172.58.0.1"))[0], 200)
         want = "verified, through a proxy on a phone network, which is allowed"
         self.assertTrue(self.mod_post()["body"]["content"].endswith(want))
+        self.assertEqual((await self.open("172.58.0.2"))[0], 403)
         self.settings["refuse"] = ("vpn", "tor", "proxy", "phoneproxy")
         self.calls.clear()
         self.assertEqual((await self.open("172.58.0.1"))[0], 403)

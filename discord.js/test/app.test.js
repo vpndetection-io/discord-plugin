@@ -235,6 +235,7 @@ test('a proxy on a phone network is refused as phoneproxy alone', async (t) => {
     t.after(() => { settings.refuse = ['vpn', 'tor', 'proxy']; });
     assert.equal((await open('172.58.0.1')).status, 200);
     assert.match(modPost().body.content, /verified, through a proxy on a phone network, which is allowed$/);
+    assert.equal(decide({ isCarrier: true, isIspproxy: true }, ['proxy']).signal, 'proxy');
     settings.refuse = ['vpn', 'tor', 'proxy', 'phoneproxy'];
     calls = [];
     assert.equal((await open('172.58.0.1')).status, 403);

@@ -68,7 +68,7 @@ The last row happens when a lookup takes more than 2.5 seconds, when your key is
 
 `VPNDETECTION_REFUSE` starts as `vpn,tor,proxy`. With a free key that comes down to VPNs and Tor, since the proxy flags take [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) that answers them.
 
-On a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Those members would be told to turn off a proxy they don't have, so `proxy` lets them by. They get the role, your moderators read `verified, through a proxy on a phone network, which is allowed`, and a person can look twice. Most proxies that do run on phones get in that way too. If your moderators see too many of them, refuse those as well:
+On a phone network thousands of people share an address, and one of them with a proxy app marks it for all. Those members would be told to turn off a proxy they don't have, so `proxy` lets a residential or mobile proxy on a phone network by. They get the role, your moderators read `verified, through a proxy on a phone network, which is allowed`, and a person can look twice. Proxies that really run on somebody's phone get in that way too. If your moderators see too many of them, refuse those as well:
 
 ```text
 VPNDETECTION_REFUSE=vpn,tor,proxy,phoneproxy

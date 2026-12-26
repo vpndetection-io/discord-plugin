@@ -5,15 +5,16 @@ import { Routes } from 'discord.js';
 export const VERSION = '1.0.8';
 export const USER_AGENT = `vpndetection-discord/${VERSION}`;
 
-const PROXY_FLAGS = ['isResproxy', 'isDcproxy', 'isIspproxy', 'isMobproxy', 'isPubproxy'];
+// The two kinds a phone with a proxy app is seen as. The others are servers, on whatever network.
+const PHONE_FLAGS = ['isResproxy', 'isMobproxy'];
 
 // Each signal a server can refuse, the flags that raise it, and how a message names it.
 const SIGNALS = {
     vpn: { flags: ['isVpn'], label: 'a VPN' },
     tor: { flags: ['isTor'], label: 'Tor' },
     relay: { flags: ['isRelay'], label: 'a privacy relay' },
-    proxy: { flags: PROXY_FLAGS, label: 'a proxy' },
-    phoneproxy: { flags: PROXY_FLAGS, label: 'a proxy on a phone network' },
+    proxy: { flags: ['isDcproxy', 'isIspproxy', 'isPubproxy', ...PHONE_FLAGS], label: 'a proxy' },
+    phoneproxy: { flags: PHONE_FLAGS, label: 'a proxy on a phone network' },
     hosting: { flags: ['isHosting'], label: 'a hosting network' },
 };
 
@@ -86,18 +87,22 @@ function sign(secret, userId, expires) {
     return createHmac('sha256', secret).update(`${userId}.${expires}`).digest('base64url');
 }
 
-// A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for all of
-// them, so `proxy` leaves those addresses to `phoneproxy`.
 function counts(signal, result) {
-    if (result.isRelay && NOT_FOR_RELAYS.has(signal)) return false;
-    if (signal === 'proxy') return !result.isCarrier;
-    return signal !== 'phoneproxy' || result.isCarrier !== false;
+    return !(result.isRelay && NOT_FOR_RELAYS.has(signal));
+}
+
+// A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for all of
+// them, so there `proxy` leaves the two kinds a phone can be to `phoneproxy`.
+function raises(signal, result) {
+    if (!counts(signal, result) || (signal === 'phoneproxy' && !result.isCarrier)) return false;
+    const elsewhere = signal === 'proxy' && result.isCarrier ? PHONE_FLAGS : [];
+    return SIGNALS[signal].flags.some((flag) => result[flag] === true && !elsewhere.includes(flag));
 }
 
 // The first refused signal the answer raises, else the refused ones it can't speak for: a flag the key
 // doesn't answer is unknown, never clean, and refuses nothing.
 export function decide(result, refuse) {
-    const raised = (signal) => counts(signal, result) && SIGNALS[signal].flags.some((flag) => result[flag] === true);
+    const raised = (signal) => raises(signal, result);
     const refused = refuse.find(raised);
     const allowed = Object.keys(SIGNALS).filter((s) => !refuse.includes(s) && raised(s));
     const unanswered = refuse.filter((s) => counts(s, result)
