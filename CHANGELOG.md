@@ -6,8 +6,8 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
-- Check members whose address your proxy writes with a port, as Azure's Application Gateway does. Each of them was verified unchecked ([`6927e00`](https://github.com/vpndetection-io/discord-plugin/commit/6927e001ea4c1c2a58d194abc53579d4aef4f418))
-- Tell your moderators when `phoneproxy` went unchecked, because the answer doesn't say which networks are phones' ([`6927e00`](https://github.com/vpndetection-io/discord-plugin/commit/6927e001ea4c1c2a58d194abc53579d4aef4f418))
+- Check members whose address your proxy writes with a port, as Azure's Application Gateway does. Each of them was verified unchecked ([`6927e00`](https://github.com/vpndetection-io/discord-plugin/commit/6927e001ea4c1c2a58d194abc53579d4aef4f418)), ([`c54b8f7`](https://github.com/vpndetection-io/discord-plugin/commit/c54b8f7589dfe4c9faa9309060a4e778675c40e1))
+- Tell your moderators when `phoneproxy` went unchecked, because the answer doesn't say which networks are phones' ([`6927e00`](https://github.com/vpndetection-io/discord-plugin/commit/6927e001ea4c1c2a58d194abc53579d4aef4f418)), ([`c54b8f7`](https://github.com/vpndetection-io/discord-plugin/commit/c54b8f7589dfe4c9faa9309060a4e778675c40e1))
 - Take `vpndetection` 6.4.2 and `vpndetection-express` 3.0.9 in discord.js, and `vpndetection` 6.5.1 in discord.py, which know more crawlers and log a wrong API address ([`2291523`](https://github.com/vpndetection-io/discord-plugin/commit/22915238b7fabbc8d0dd75c6964fd9e8b297f686))
 
 ## 1.1.0 - 2026-12-26
