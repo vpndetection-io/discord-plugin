@@ -278,6 +278,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_an_address_written_with_a_port_is_read_without_it(self):
         trusted = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("10.0.0.0/8")]
+        self.assertIsNone(client_address("127.0.0.1", "8.8.8.8, []:0", trusted))
         self.assertEqual(client_address("127.0.0.1", "8.8.8.8:52110, 10.0.0.5:443", trusted), "8.8.8.8")
         self.assertEqual(client_address("127.0.0.1", "[2001:db8::1]:52110", trusted), "2001:db8::1")
         self.assertEqual(client_address("127.0.0.1", "2001:db8::1", trusted), "2001:db8::1")
@@ -290,6 +291,9 @@ class SettingsTest(unittest.TestCase):
 
 
 class DecideTest(unittest.TestCase):
+    def test_phoneproxy_is_answered_where_no_such_proxy_was_seen(self):
+        self.assertEqual(decide(SimpleNamespace(is_resproxy=False, is_mobproxy=False), ("phoneproxy",))["unanswered"], [])
+
     def test_every_kind_of_proxy_is_a_proxy(self):
         for flag in ("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy"):
             self.assertEqual(decide(SimpleNamespace(**{flag: True}), ("proxy",))["signal"], "proxy", flag)

@@ -253,6 +253,7 @@ test('phoneproxy goes unchecked where the answer doesn\'t say which networks are
     settings.refuse = ['phoneproxy'];
     assert.equal((await open('172.58.0.3')).status, 200);
     assert.match(modPost().body.content, /, not checked for a proxy on a phone network$/);
+    assert.deepEqual(decide({ isResproxy: false, isMobproxy: false }, ['phoneproxy']).unanswered, []);
 });
 
 test('an address that a proxy writes with its port is looked up without it', async () => {
@@ -263,6 +264,10 @@ test('an address that a proxy writes with its port is looked up without it', asy
         assert.match(calls.find((c) => c.method === 'LOOKUP').ip, /^(::ffff:)?45\.83\.91\.1$/);
     }
     assert.equal(withoutPort('2001:db8::1'), '2001:db8::1');
+    calls = [];
+    link = makeLink(settings, MEMBER, Date.now() + (links += 1));
+    await open('8.8.8.8, []:0');
+    assert.match(modPost().body.content, /verified unchecked/, 'an entry with no address never gives way to the one before it');
 });
 
 test('every kind of proxy is a proxy', () => {

@@ -71,7 +71,7 @@ export function readSettings(env) {
 // The address in one entry of X-Forwarded-For, which some proxies, Azure's Application Gateway among them, write with a
 // port, and an IPv6 one in brackets.
 export function withoutPort(entry) {
-    return entry.trim().replace(/^\[([^\]]*)\](?::\d+)?$/, '$1').replace(/^(\d+(?:\.\d+){3}):\d+$/, '$1');
+    return entry.trim().replace(/^\[([^\]]+)\](?::\d+)?$/, '$1').replace(/^(\d+(?:\.\d+){3}):\d+$/, '$1');
 }
 
 // A link names one member and expires, signed so that nobody verifies someone else.
@@ -105,10 +105,12 @@ function raises(signal, result) {
     return SIGNALS[signal].flags.some((flag) => result[flag] === true && !elsewhere.includes(flag));
 }
 
-// Whether the answer can't speak for a signal. `phoneproxy` needs to know the phone networks too.
+// Whether the answer can't speak for a signal. A phone's proxy needs to know the phone networks too, unless no such
+// proxy was seen.
 function unknown(signal, result) {
-    return SIGNALS[signal].flags.every((flag) => result[flag] === undefined)
-        || (signal === 'phoneproxy' && result.isCarrier === undefined);
+    const { flags } = SIGNALS[signal];
+    return flags.every((flag) => result[flag] === undefined)
+        || (signal === 'phoneproxy' && result.isCarrier === undefined && flags.some((flag) => result[flag] !== false));
 }
 
 // The first refused signal the answer raises, else the refused ones it can't speak for: a flag the key

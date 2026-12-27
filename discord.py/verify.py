@@ -125,8 +125,8 @@ def _sign(secret, user_id, expires):
 def without_port(entry):
     """The address in one entry of X-Forwarded-For, which some proxies, Azure's Application Gateway among them, write
     with a port, and an IPv6 one in brackets."""
-    written = re.fullmatch(r"\[([^\]]*)\](?::\d+)?|(\d+(?:\.\d+){3}):\d+", entry)
-    return (written.group(1) or written.group(2) or "") if written else entry
+    written = re.fullmatch(r"\[([^\]]+)\](?::\d+)?|(\d+(?:\.\d+){3}):\d+", entry)
+    return written.group(1) or written.group(2) if written else entry
 
 
 def client_address(peer, forwarded, trusted):
@@ -162,13 +162,14 @@ def decide(result, refuse):
         elsewhere = PHONE_FLAGS if signal == "proxy" and phone else ()
         return any(getattr(result, flag, None) is True for flag in SIGNALS[signal][0] if flag not in elsewhere)
 
-    # `phoneproxy` needs to know the phone networks too.
+    # A phone's proxy needs to know the phone networks too, unless no such proxy was seen.
     def unanswered(signal):
         if not counts(signal):
             return False
+        flags = [getattr(result, flag, None) for flag in SIGNALS[signal][0]]
         if signal == "phoneproxy" and getattr(result, "is_carrier", None) is None:
-            return True
-        return all(getattr(result, flag, None) is None for flag in SIGNALS[signal][0])
+            return any(flag is not False for flag in flags)
+        return all(flag is None for flag in flags)
 
     for signal in refuse:
         if raised(signal):
