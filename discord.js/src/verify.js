@@ -68,6 +68,12 @@ export function readSettings(env) {
     };
 }
 
+// The address in one entry of X-Forwarded-For, which some proxies, Azure's Application Gateway among them, write with a
+// port, and an IPv6 one in brackets.
+export function withoutPort(entry) {
+    return entry.trim().replace(/^\[([^\]]*)\](?::\d+)?$/, '$1').replace(/^(\d+(?:\.\d+){3}):\d+$/, '$1');
+}
+
 // A link names one member and expires, signed so that nobody verifies someone else.
 export function makeLink({ publicUrl, secret }, userId, now = Date.now()) {
     const expires = now + LINK_TTL_MS;
@@ -99,14 +105,19 @@ function raises(signal, result) {
     return SIGNALS[signal].flags.some((flag) => result[flag] === true && !elsewhere.includes(flag));
 }
 
+// Whether the answer can't speak for a signal. `phoneproxy` needs to know the phone networks too.
+function unknown(signal, result) {
+    return SIGNALS[signal].flags.every((flag) => result[flag] === undefined)
+        || (signal === 'phoneproxy' && result.isCarrier === undefined);
+}
+
 // The first refused signal the answer raises, else the refused ones it can't speak for: a flag the key
 // doesn't answer is unknown, never clean, and refuses nothing.
 export function decide(result, refuse) {
     const raised = (signal) => raises(signal, result);
     const refused = refuse.find(raised);
     const allowed = Object.keys(SIGNALS).filter((s) => !refuse.includes(s) && raised(s));
-    const unanswered = refuse.filter((s) => counts(s, result)
-        && SIGNALS[s].flags.every((flag) => result[flag] === undefined));
+    const unanswered = refuse.filter((s) => counts(s, result) && unknown(s, result));
     return refused
         ? { refuse: true, signal: refused, label: SIGNALS[refused].label }
         : { refuse: false, allowed, unanswered };

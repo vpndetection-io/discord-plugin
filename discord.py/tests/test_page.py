@@ -49,6 +49,7 @@ ANSWERS = {
     "172.225.0.1": {**PAID, "is_relay": True, "is_hosting": True, "is_resproxy": True},
     "172.58.0.1": {**PAID, "is_carrier": True, "is_mobproxy": True},
     "172.58.0.2": {**PAID, "is_carrier": True, "is_ispproxy": True},
+    "172.58.0.3": {**{k: v for k, v in PAID.items() if k != "is_carrier"}, "is_mobproxy": True},
     "8.8.8.8": PAID,
     "73.15.1.2": {},
 }
@@ -215,6 +216,15 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("73.15.1.2"))[0], 200)
         self.assertTrue(self.mod_post()["body"]["content"].endswith("> verified, not checked for a proxy"))
 
+    async def test_phoneproxy_goes_unchecked_where_the_answer_does_not_say_which_networks_are_phones(self):
+        self.settings["refuse"] = ("phoneproxy",)
+        self.assertEqual((await self.open("172.58.0.3"))[0], 200)
+        self.assertTrue(self.mod_post()["body"]["content"].endswith(", not checked for a proxy on a phone network"))
+
+    async def test_an_address_a_proxy_writes_with_its_port_is_looked_up_without_it(self):
+        self.assertEqual((await self.open("45.83.91.1:52110"))[0], 403)
+        self.assertEqual(next(c for c in self.calls if c["method"] == "LOOKUP")["ip"], "45.83.91.1")
+
     async def test_role_discord_refuses_to_grant_can_be_tried_again(self):
         self.role_fails = True
         with redirect_stdout(StringIO()):
@@ -265,6 +275,13 @@ class SettingsTest(unittest.TestCase):
     def test_a_proxy_named_as_ipv4_in_ipv6_is_trusted_as_the_ipv4(self):
         trusted = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("10.0.0.0/8")]
         self.assertEqual(client_address("127.0.0.1", "8.8.8.8, ::ffff:10.0.0.5", trusted), "8.8.8.8")
+
+    def test_an_address_written_with_a_port_is_read_without_it(self):
+        trusted = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("10.0.0.0/8")]
+        self.assertEqual(client_address("127.0.0.1", "8.8.8.8:52110, 10.0.0.5:443", trusted), "8.8.8.8")
+        self.assertEqual(client_address("127.0.0.1", "[2001:db8::1]:52110", trusted), "2001:db8::1")
+        self.assertEqual(client_address("127.0.0.1", "2001:db8::1", trusted), "2001:db8::1")
+        self.assertIsNone(client_address("127.0.0.1", "[]", trusted))
 
     def test_a_link_the_node_version_signed_is_no_link_here(self):
         sent = int(time.time() + 600) * 1000

@@ -122,10 +122,17 @@ def _sign(secret, user_id, expires):
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
+def without_port(entry):
+    """The address in one entry of X-Forwarded-For, which some proxies, Azure's Application Gateway among them, write
+    with a port, and an IPv6 one in brackets."""
+    written = re.fullmatch(r"\[([^\]]*)\](?::\d+)?|(\d+(?:\.\d+){3}):\d+", entry)
+    return (written.group(1) or written.group(2) or "") if written else entry
+
+
 def client_address(peer, forwarded, trusted):
     """The member's address: the peer, or, when the peer is a proxy TRUST_PROXY names, X-Forwarded-For
     walked from the right past each such proxy. A member's own copy of the header is never read."""
-    hops = [peer] + [h.strip() for h in reversed((forwarded or "").split(",")) if h.strip()]
+    hops = [peer] + [without_port(h.strip()) for h in reversed((forwarded or "").split(",")) if h.strip()]
     for hop in hops:
         try:
             address = ipaddress.ip_address(hop)
@@ -155,8 +162,13 @@ def decide(result, refuse):
         elsewhere = PHONE_FLAGS if signal == "proxy" and phone else ()
         return any(getattr(result, flag, None) is True for flag in SIGNALS[signal][0] if flag not in elsewhere)
 
+    # `phoneproxy` needs to know the phone networks too.
     def unanswered(signal):
-        return counts(signal) and all(getattr(result, flag, None) is None for flag in SIGNALS[signal][0])
+        if not counts(signal):
+            return False
+        if signal == "phoneproxy" and getattr(result, "is_carrier", None) is None:
+            return True
+        return all(getattr(result, flag, None) is None for flag in SIGNALS[signal][0])
 
     for signal in refuse:
         if raised(signal):
