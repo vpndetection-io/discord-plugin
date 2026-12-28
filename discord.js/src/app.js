@@ -1,6 +1,6 @@
 import express from 'express';
 import { vpndetection } from 'vpndetection-express';
-import { judge, LINK_TTL_MS, readLink, restore, settle, withoutPort } from './verify.js';
+import { grant, holdsRole, judge, LINK_TTL_MS, readLink, settle, tell, withoutPort } from './verify.js';
 
 // Addresses far apart in IPv4 and in IPv6, which only ranges of the whole internet hold together.
 const FAR_APART = [['8.8.8.8', '203.0.113.1'], ['2001:4860::1', '2600::1', '2a00::1']];
@@ -23,37 +23,36 @@ export function createApp({ settings, rest, client }) {
         next();
     });
 
-    // What each link last came to, and the settling of it, so that reloading one doesn't flood the mod channel and two
-    // opens at once don't lose its message.
-    const settled = new Map();
-    const forget = (link, entry) => {
-        if (settled.get(link) === entry) settled.delete(link);
-    };
-    // A message of a role given back that Discord didn't take is owed to the next open.
-    const giveBack = async (entry, userId, verdict) => {
-        entry.owed = !await restore(rest, settings, userId, verdict, entry.owed);
-    };
-    const settleLink = async (link, userId, verdict) => {
-        const before = settled.get(link);
-        if (before?.note === verdict.note) {
-            if (!await before.done) {
-                // Discord didn't take that open's message, so the first open to get here sends it, and any other
-                // waits on it.
-                forget(link, before);
-                await settleLink(link, userId, verdict);
-            } else if (!verdict.refuse) {
-                // Opens at once share one look at the member, so a lost role is told once.
-                before.restoring ??= giveBack(before, userId, verdict).finally(() => { before.restoring = undefined; });
-                await before.restoring;
-            }
-            return;
+    // What each link has told the mod channel and still owes it, and its opens in a line, so that reloading one doesn't
+    // flood the channel and two opens at once don't lose its message.
+    const links = new Map();
+    const settleLink = (link, userId, verdict) => {
+        let state = links.get(link);
+        if (!state) {
+            state = { last: Promise.resolve() };
+            links.set(link, state);
+            setTimeout(() => links.delete(link), LINK_TTL_MS).unref();
         }
-        const entry = { note: verdict.note, done: settle(rest, settings, userId, verdict), owed: false };
-        settled.set(link, entry);
-        setTimeout(() => forget(link, entry), LINK_TTL_MS).unref();
-        // A message Discord didn't take is sent again at the next open, and a role it refused is asked for again.
-        entry.done.then((told) => told || forget(link, entry), () => forget(link, entry));
-        await entry.done;
+        state.last = state.last.catch(() => {}).then(() => settleInTurn(state, userId, verdict));
+        return state.last;
+    };
+    const settleInTurn = async (state, userId, verdict) => {
+        const again = state.told === verdict.note && !verdict.refuse;
+        const held = (again || state.owed !== undefined) && await holdsRole(rest, settings, userId);
+        if (again && !held) {
+            // Owed before the grant, which Discord may apply and still answer with an error.
+            state.owed = `${verdict.note} again by the same link: they had lost the role`;
+            await grant(rest, settings, userId, verdict.note);
+        }
+        // Told whatever this open comes to, but never of a role the member didn't get.
+        if (state.owed !== undefined && (held || again) && await tell(rest, settings, userId, state.owed)) {
+            state.owed = undefined;
+        }
+        if (state.told !== verdict.note) {
+            // A message Discord didn't take is sent again at the next open.
+            state.told = undefined;
+            if (await settle(rest, settings, userId, verdict)) state.told = verdict.note;
+        }
     };
 
     const check = vpndetection({ client });

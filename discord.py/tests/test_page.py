@@ -111,7 +111,8 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
             return web.Response(body=json.dumps({"roles": self.roles}), status=403 if self.member_fails else 200,
                                 headers={"Content-Type": "application/json"})
         if request.method == "PUT":
-            if not self.role_fails:
+            # "applied": Discord gives the role and still answers with an error.
+            if not self.role_fails or self.role_fails == "applied":
                 self.roles = [str(SETTINGS["role_id"])]
             status = 403 if self.role_fails else 204
             self.role_fails = self.role_fails is True
@@ -227,6 +228,36 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.member_fails = False
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
+
+    async def test_a_role_given_back_by_a_call_that_answered_with_an_error_is_still_told(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.role_fails = "applied"
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 502)
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
+
+    async def test_an_untold_role_given_back_is_told_at_the_next_open_whatever_that_one_comes_to(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.post_fails = "once"
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        for _ in range(2):
+            self.assertEqual((await self.open("45.83.91.1"))[0], 403)
+        refused = f"<@{MEMBER}> refused: connected through a VPN (nordvpn)"
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK, GIVEN_BACK, refused])
+
+    async def test_a_role_discord_goes_on_refusing_is_never_told_as_given_back(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.role_fails = True
+        with redirect_stdout(StringIO()):
+            for _ in range(2):
+                self.assertEqual((await self.open("8.8.8.8"))[0], 502)
+        self.assertEqual((await self.open("45.83.91.1"))[0], 403)
+        self.assertNotIn(GIVEN_BACK, self.notes())
 
     async def test_of_two_opens_at_once_a_refused_role_never_hides_the_other_from_the_moderators(self):
         self.role_fails = "once"

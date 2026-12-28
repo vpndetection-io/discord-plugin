@@ -5,51 +5,39 @@ import asyncio
 
 from aiohttp import web
 
-from verify import LINK_TTL_S, client_address, judge, read_link, restore, settle
+from verify import LINK_TTL_S, client_address, grant, holds_role, judge, read_link, settle, tell
 
 REFUSED_LINK = "This link has expired or isn't yours. Ask the bot for a new one."
 
 
 def create_app(settings, http, lookups):
-    # What each link last came to, and the settling of it, so that reloading one doesn't flood the mod channel and two
-    # opens at once don't lose its message.
-    settled = {}
-
-    def forget(link, entry):
-        if settled.get(link) is entry:
-            del settled[link]
-
-    # A message of a role given back that Discord didn't take is owed to the next open.
-    async def give_back(entry, user_id, verdict):
-        entry["owed"] = not await restore(http, settings, user_id, verdict, entry["owed"])
+    # What each link has told the mod channel and still owes it, and a lock that takes its opens one at a time, so that
+    # reloading one doesn't flood the channel and two opens at once don't lose its message.
+    links = {}
 
     async def settle_link(link, user_id, verdict):
-        before = settled.get(link)
-        # Shielded: a member who closes the page has still been verified.
-        if before is not None and before["note"] == verdict["note"]:
-            if not await asyncio.shield(before["done"]):
-                # Discord didn't take that open's message, so the first open to get here sends it, and any other
-                # waits on it.
-                forget(link, before)
-                await settle_link(link, user_id, verdict)
-            elif not verdict["refuse"]:
-                # Opens at once share one look at the member, so a lost role is told once.
-                if before["restoring"] is None or before["restoring"].done():
-                    before["restoring"] = asyncio.ensure_future(give_back(before, user_id, verdict))
-                await asyncio.shield(before["restoring"])
-            return
-        done = asyncio.ensure_future(settle(http, settings, user_id, verdict))
-        entry = {"note": verdict["note"], "done": done, "restoring": None, "owed": False}
-        settled[link] = entry
-        asyncio.get_running_loop().call_later(LINK_TTL_S, forget, link, entry)
+        state = links.get(link)
+        if state is None:
+            state = links[link] = {"lock": asyncio.Lock(), "told": None, "owed": None}
+            asyncio.get_running_loop().call_later(LINK_TTL_S, links.pop, link, None)
+        async with state["lock"]:
+            await settle_in_turn(state, user_id, verdict)
 
-        # A message Discord didn't take is sent again at the next open, and a role it refused is asked for again.
-        def forget_unless_told(task):
-            if task.cancelled() or task.exception() is not None or not task.result():
-                forget(link, entry)
-
-        done.add_done_callback(forget_unless_told)
-        await asyncio.shield(done)
+    async def settle_in_turn(state, user_id, verdict):
+        again = state["told"] == verdict["note"] and not verdict["refuse"]
+        held = (again or state["owed"] is not None) and await holds_role(http, settings, user_id)
+        if again and not held:
+            # Owed before the grant, which Discord may apply and still answer with an error.
+            state["owed"] = f"{verdict['note']} again by the same link: they had lost the role"
+            await grant(http, settings, user_id, verdict["note"])
+        # Told whatever this open comes to, but never of a role the member didn't get.
+        if state["owed"] is not None and (held or again) and await tell(http, settings, user_id, state["owed"]):
+            state["owed"] = None
+        if state["told"] != verdict["note"]:
+            # A message Discord didn't take is sent again at the next open.
+            state["told"] = None
+            if await settle(http, settings, user_id, verdict):
+                state["told"] = verdict["note"]
 
     async def verify(request):
         user_id = read_link(settings["secret"], request.query)
@@ -66,7 +54,8 @@ def create_app(settings, http, lookups):
                 error = err
         verdict = judge(settings, result, error)
         try:
-            await settle_link(request.query["s"], user_id, verdict)
+            # Shielded: a member who closes the page has still been verified.
+            await asyncio.shield(settle_link(request.query["s"], user_id, verdict))
         except Exception as err:
             print(f"couldn't settle {user_id}: {err}")
             return page("Discord didn't take the change. Try your link again in a minute.", 502)

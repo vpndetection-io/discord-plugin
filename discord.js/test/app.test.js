@@ -69,9 +69,10 @@ before(async () => {
             calls.push({ method: req.method, path: req.url, body: body ? JSON.parse(body) : undefined });
             // Discord answers a role grant 204 with no body, and a message with the message.
             if (req.method === 'PUT') {
-                if (!roleFails) roles = [settings.roleId];
+                // 'applied': Discord gives the role and still answers with an error.
+                if (!roleFails || roleFails === 'applied') roles = [settings.roleId];
                 res.writeHead(roleFails ? 403 : 204).end();
-                roleFails = roleFails === 'once' ? false : roleFails;
+                roleFails = roleFails === 'once' || roleFails === 'applied' ? false : roleFails;
                 return;
             }
             if (req.method === 'GET') {
@@ -218,6 +219,35 @@ test('a role given back after Discord failed to say what the member holds is sti
     memberFails = false;
     assert.equal((await open('8.8.8.8')).status, 200);
     assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
+});
+
+test('a role given back by a call that answered with an error is still told', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    roleFails = 'applied';
+    assert.equal((await open('8.8.8.8')).status, 502);
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
+});
+
+test('an untold role given back is told at the next open, whatever that one comes to', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    postFails = 'once';
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal((await open('45.83.91.1')).status, 403);
+    assert.equal((await open('45.83.91.1')).status, 403);
+    const refused = `<@${MEMBER}> refused: connected through a VPN (nordvpn)`;
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK, GIVEN_BACK, refused]);
+});
+
+test('a role Discord goes on refusing is never told as given back', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    roleFails = true;
+    for (let i = 0; i < 2; i += 1) assert.equal((await open('8.8.8.8')).status, 502);
+    assert.equal((await open('45.83.91.1')).status, 403);
+    assert.equal(notes().filter((n) => n === GIVEN_BACK).length, 0);
 });
 
 test('a TRUST_PROXY that adds up to every address stops the start', () => {
