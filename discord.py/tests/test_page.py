@@ -1,6 +1,7 @@
 import asyncio
 import ipaddress
 import itertools
+import json
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -53,6 +54,7 @@ ANSWERS = {
     "8.8.8.8": PAID,
     "73.15.1.2": {},
 }
+GIVEN_BACK = f"<@{MEMBER}> verified again by the same link: they had lost the role"
 
 
 class PageTest(unittest.IsolatedAsyncioTestCase):
@@ -63,6 +65,9 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.calls = []
         self.api_down = False
         self.role_fails = False
+        # Who holds the role, as Discord keeps it, and whether it answers what a member holds.
+        self.roles = []
+        self.member_fails = False
         self.post_fails = False
         self.link = make_link(SETTINGS, MEMBER, time.time() + next(self.links))
         # A stand-in for Discord's REST API, recording each call. It answers a role grant 204 with no
@@ -101,11 +106,19 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.calls.append({"method": request.method, "path": request.path, "body": body})
         if request.path.endswith("/users/@me"):
             return web.json_response({"id": "1", "username": "bot", "discriminator": "0", "avatar": None})
+        if request.method == "GET":
+            # discord.py reads a body as JSON only under this very type, which Discord sends, with no charset after it.
+            return web.Response(body=json.dumps({"roles": self.roles}), status=403 if self.member_fails else 200,
+                                headers={"Content-Type": "application/json"})
         if request.method == "PUT":
+            if not self.role_fails:
+                self.roles = [str(SETTINGS["role_id"])]
             status = 403 if self.role_fails else 204
             self.role_fails = self.role_fails is True
             return web.Response(status=status)
-        return web.json_response({"id": "1"}, status=403 if self.post_fails else 200)
+        status = 403 if self.post_fails else 200
+        self.post_fails = self.post_fails is True
+        return web.json_response({"id": "1"}, status=status)
 
     async def api(self, request):
         ip = request.path.rsplit("/", 1)[-1]
@@ -174,10 +187,46 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len([c for c in self.calls if c["method"] == "POST"]), 2)
         self.assertIsNotNone(self.role_call())
 
-    async def test_member_who_left_and_rejoined_gets_the_role_again_from_the_same_link(self):
+    def notes(self):
+        return [c["body"]["content"] for c in self.calls if c["method"] == "POST"]
+
+    def grants(self):
+        return len([c for c in self.calls if c["method"] == "PUT"])
+
+    async def test_member_who_lost_the_role_gets_it_back_from_the_same_link_and_the_mod_channel_hears_it(self):
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
-        self.assertEqual([c["method"] for c in self.calls if c["method"] in ("PUT", "POST")], ["PUT", "POST", "PUT"])
+        self.assertEqual(self.grants(), 1, "a reload changes nothing")
+        self.roles = []
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.grants(), 2)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
+
+    async def test_opens_at_once_after_the_role_was_taken_give_it_back_and_say_so_once(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        await asyncio.gather(*(self.open("8.8.8.8") for _ in range(3)))
+        self.assertEqual(self.grants(), 2)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
+
+    async def test_the_mod_channel_hears_of_a_role_given_back_though_discord_did_not_take_the_first_message_of_it(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.post_fails = "once"
+        with redirect_stdout(StringIO()):
+            for _ in range(3):
+                self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK, GIVEN_BACK])
+
+    async def test_a_role_given_back_after_discord_failed_to_say_what_the_member_holds_is_still_told_as_given_back(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.member_fails = True
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 502)
+        self.member_fails = False
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
 
     async def test_of_two_opens_at_once_a_refused_role_never_hides_the_other_from_the_moderators(self):
         self.role_fails = "once"
@@ -268,6 +317,17 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(client_address("::ffff:10.0.0.5", "8.8.8.8", mapped), "8.8.8.8")
         with self.assertRaisesRegex(SystemExit, "TRUST_PROXY"):
             read_settings({**env, "TRUST_PROXY": "localhost"})
+
+    def test_a_trust_proxy_that_adds_up_to_every_address_stops_the_start(self):
+        env = {
+            "DISCORD_TOKEN": "x", "GUILD_ID": "1", "VERIFIED_ROLE_ID": "2", "MOD_CHANNEL_ID": "3", "LINK_SECRET": "s",
+            "PUBLIC_URL": "http://page",
+        }
+        every = ("0.0.0.0/0", "0.0.0.0/1, 128.0.0.0/1", "loopback, 2000::/3", "::/0", "::ffff:10.0.0.5/96")
+        for trust in every:
+            with self.subTest(trust), self.assertRaisesRegex(SystemExit, "TRUST_PROXY is every address"):
+                read_settings({**env, "TRUST_PROXY": trust})
+        read_settings({**env, "TRUST_PROXY": "loopback, 172.17.0.1/16, 2001:db8::1/64"})
 
     def test_the_bot_can_be_made(self):
         self.assertTrue(new_client().intents.guilds)

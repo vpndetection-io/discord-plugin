@@ -43,6 +43,9 @@ let discord;
 let api;
 let apiDown = false;
 let roleFails = false;
+// Who holds the role, as Discord keeps it, and whether it answers what a member holds.
+let roles = [];
+let memberFails = false;
 let postFails = false;
 let calls = [];
 let page;
@@ -66,11 +69,18 @@ before(async () => {
             calls.push({ method: req.method, path: req.url, body: body ? JSON.parse(body) : undefined });
             // Discord answers a role grant 204 with no body, and a message with the message.
             if (req.method === 'PUT') {
+                if (!roleFails) roles = [settings.roleId];
                 res.writeHead(roleFails ? 403 : 204).end();
                 roleFails = roleFails === 'once' ? false : roleFails;
                 return;
             }
+            if (req.method === 'GET') {
+                const status = memberFails ? 403 : 200;
+                res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ roles }));
+                return;
+            }
             res.writeHead(postFails ? 403 : 200, { 'Content-Type': 'application/json' }).end('{"id":"1"}');
+            postFails = postFails === 'once' ? false : postFails;
         });
     });
     api = await listen((req, res) => {
@@ -95,6 +105,9 @@ beforeEach(() => {
     calls = [];
     apiDown = false;
     roleFails = false;
+    memberFails = false;
+    postFails = false;
+    roles = [];
     link = makeLink(settings, MEMBER, Date.now() + (links += 1));
 });
 
@@ -167,11 +180,52 @@ test('reloading a link tells Discord nothing new, until the verdict changes', as
     assert.ok(roleCall());
 });
 
-test('a member who left and rejoined gets the role again from the same link', async () => {
+const notes = () => calls.filter((c) => c.path === modPath).map((c) => c.body.content);
+const grants = () => calls.filter((c) => c.method === 'PUT').length;
+const GIVEN_BACK = `<@${MEMBER}> verified again by the same link: they had lost the role`;
+
+test('a member who lost the role gets it back from the same link, and the mod channel hears it', async () => {
     assert.equal((await open('8.8.8.8')).status, 200);
     assert.equal((await open('8.8.8.8')).status, 200);
-    assert.equal(calls.filter((c) => c.method === 'PUT').length, 2);
-    assert.equal(calls.filter((c) => c.path === modPath).length, 1);
+    assert.equal(grants(), 1, 'a reload changes nothing');
+    roles = [];
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.equal(grants(), 2);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
+});
+
+test('opens at once after the role was taken give it back and say so once', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    await Promise.all([open('8.8.8.8'), open('8.8.8.8'), open('8.8.8.8')]);
+    assert.equal(grants(), 2);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
+});
+
+test('the mod channel hears of a role given back, though Discord didn\'t take the first message of it', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    postFails = 'once';
+    for (let i = 0; i < 3; i += 1) assert.equal((await open('8.8.8.8')).status, 200);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK, GIVEN_BACK]);
+});
+
+test('a role given back after Discord failed to say what the member holds is still told as given back', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    memberFails = true;
+    assert.equal((await open('8.8.8.8')).status, 502);
+    memberFails = false;
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
+});
+
+test('a TRUST_PROXY that adds up to every address stops the start', () => {
+    const every = ['0.0.0.0/1, 128.0.0.0/1', 'loopback, 2000::/3', '::ffff:10.0.0.5/96'];
+    for (const trustProxy of every) {
+        assert.throws(() => createApp({ settings: { ...settings, trustProxy } }), /every address/, trustProxy);
+    }
+    createApp({ settings: { ...settings, trustProxy: 'loopback, 172.17.0.1/16, 2001:db8::1/64' } });
 });
 
 test('of two opens at once, one whose role Discord refuses never hides the other from the moderators', async () => {

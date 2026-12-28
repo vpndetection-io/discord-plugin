@@ -46,7 +46,9 @@ verify.example.com {
 
 The page believes `X-Forwarded-For` only from a proxy that `TRUST_PROXY` names, or a member could write any address there. One on the same machine is trusted already. If yours runs in another container or on another machine, put its address or range there. The notes tell you when a proxy on your private network is missing: `verified unchecked: the page saw a private address`.
 
-They can't tell you about a proxy with a public address, such as a CDN. With Cloudflare's proxy in front as well, every member looks like Cloudflare and gets the role, so set that DNS record to **DNS only**.
+Neither version starts on a `TRUST_PROXY` that covers the whole internet, such as `0.0.0.0/1, 128.0.0.0/1` or `2000::/3`.
+
+The notes can't tell you about a proxy with a public address, such as a CDN. With Cloudflare's proxy in front as well, every member looks like Cloudflare and gets the role, so set that DNS record to **DNS only**.
 
 ## What a member reads, and what your moderators see
 
@@ -59,6 +61,8 @@ They can't tell you about a proxy with a public address, such as a CDN. With Clo
 | anywhere, when no answer came | what the first row says | verified unchecked: the lookup failed (quota_exceeded) |
 
 Each note starts with a mention of the member, which pings nobody. A refused member can turn the VPN off and use the same link again, for 15 minutes. After that the button gives them a new one. The name of the VPN service is there if your key answers it. Moderators never see the address itself.
+
+In those 15 minutes, a verified member's link also gives back a role they no longer have, whether they left and rejoined or a moderator took it away. The channel then reads `verified again by the same link: they had lost the role`. If the taking was meant, take the role away again once the link has run out.
 
 If a page says that Discord didn't take the change, the bot's role is most likely still below the one it should give.
 

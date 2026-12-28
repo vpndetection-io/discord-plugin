@@ -69,6 +69,10 @@ def read_settings(env=os.environ):
         trusted = [n for name in trust for n in LOOPBACK.get(name) or [read_network(name)]]
     except ValueError as err:
         raise SystemExit(f"TRUST_PROXY takes loopback, addresses and ranges: {err}") from None
+    # Addresses far apart in IPv4 and in IPv6, which only ranges of the whole internet hold together.
+    for addresses in ("8.8.8.8", "203.0.113.1"), ("2001:4860::1", "2600::1", "2a00::1"):
+        if all(any(ipaddress.ip_address(address) in network for network in trusted) for address in addresses):
+            raise SystemExit("TRUST_PROXY is every address, so a member could choose the one looked up")
     port = env.get("PORT", "").strip() or "3000"
     if not re.fullmatch(r"[0-9]{1,5}", port) or not 0 < int(port) < 65536:
         raise SystemExit(f"PORT is {port}, not a port")
@@ -210,15 +214,13 @@ def judge(settings, result, error):
     return {"refuse": False, "note": note}
 
 
-async def settle(http, settings, user_id, verdict, tell=True):
-    """Grants the role or withholds it, and tells the mod channel either way, unless it has heard already.
+async def settle(http, settings, user_id, verdict):
+    """Grants the role or withholds it, and tells the mod channel either way.
     Answers whether the channel knows. The address itself is never posted: moderators see the verdict and the
     provider, not where the member is."""
     note = verdict["note"]
     if not verdict["refuse"]:
         await http.add_role(settings["guild_id"], user_id, settings["role_id"], reason=f"{USER_AGENT}: {note}")
-    if not tell:
-        return True
     try:
         message = handle_message_parameters(
             content=f"<@{user_id}> {note}", allowed_mentions=discord.AllowedMentions.none(),
@@ -229,3 +231,14 @@ async def settle(http, settings, user_id, verdict, tell=True):
         print(f"couldn't post to the mod channel: {err}")
         return False
     return True
+
+
+async def restore(http, settings, user_id, verdict, owed=False):
+    """A link opened again after it verified the member. One who left and rejoined has lost the role and gets it back,
+    and so does one a moderator took it from, so the mod channel hears of it. Answers whether it did, or had nothing to
+    hear. `owed` is a message of an earlier open that Discord didn't take."""
+    member = await http.get_member(settings["guild_id"], user_id)
+    if not owed and str(settings["role_id"]) in member["roles"]:
+        return True
+    note = f"{verdict['note']} again by the same link: they had lost the role"
+    return await settle(http, settings, user_id, {"refuse": False, "note": note})

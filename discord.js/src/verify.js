@@ -152,17 +152,14 @@ export function judge(settings, lookup) {
     return { refuse: false, note: `verified${through}${unchecked}` };
 }
 
-// Grants the role or withholds it, and tells the mod channel either way, unless it has heard already.
+// Grants the role or withholds it, and tells the mod channel either way.
 // Answers whether the channel knows. The address itself is never posted: moderators see the verdict and the
 // provider, not where the member is.
-export async function settle(rest, settings, userId, { refuse, note }, tell = true) {
+export async function settle(rest, settings, userId, { refuse, note }) {
     if (!refuse) {
         await rest.put(Routes.guildMemberRole(settings.guildId, userId, settings.roleId), {
             reason: `${USER_AGENT}: ${note}`,
         });
-    }
-    if (!tell) {
-        return true;
     }
     return rest.post(Routes.channelMessages(settings.modChannelId), {
         body: { content: `<@${userId}> ${note}`, allowed_mentions: { parse: [] } },
@@ -170,4 +167,13 @@ export async function settle(rest, settings, userId, { refuse, note }, tell = tr
         console.error(`couldn't post to the mod channel: ${err.message}`);
         return false;
     });
+}
+
+// A link opened again after it verified the member. One who left and rejoined has lost the role and gets it back, and so
+// does one a moderator took it from, so the mod channel hears of it. Answers whether it did, or had nothing to hear.
+// `owed` is a message of an earlier open that Discord didn't take.
+export async function restore(rest, settings, userId, { note }, owed = false) {
+    const member = await rest.get(Routes.guildMember(settings.guildId, userId));
+    return (!owed && member.roles.includes(settings.roleId))
+        || settle(rest, settings, userId, { refuse: false, note: `${note} again by the same link: they had lost the role` });
 }
