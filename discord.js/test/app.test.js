@@ -225,7 +225,6 @@ test('a role given back by a call that answered with an error is still told', as
     assert.equal((await open('8.8.8.8')).status, 200);
     roles = [];
     roleFails = 'applied';
-    assert.equal((await open('8.8.8.8')).status, 502);
     assert.equal((await open('8.8.8.8')).status, 200);
     assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK]);
 });

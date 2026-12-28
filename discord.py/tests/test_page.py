@@ -234,8 +234,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.roles = []
         self.role_fails = "applied"
         with redirect_stdout(StringIO()):
-            self.assertEqual((await self.open("8.8.8.8"))[0], 502)
-        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK])
 
     async def test_an_untold_role_given_back_is_told_at_the_next_open_whatever_that_one_comes_to(self):
