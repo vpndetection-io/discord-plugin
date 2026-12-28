@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.2 - 2026-12-28
+
+### Fixes
+
+- Tell your moderators when a link gives a member the role back. A role they took away within the link's 15 minutes came back on a reload with no word ([`26c04a7`](https://github.com/vpndetection-io/discord-plugin/commit/26c04a7eaa32a2133117a037414347b37f6de205)), ([`dc3f0f7`](https://github.com/vpndetection-io/discord-plugin/commit/dc3f0f75c07c00053f3bc0a23f62180fbbf2c294))
+- Refuse to start on a `TRUST_PROXY` that covers the whole internet, such as `0.0.0.0/1, 128.0.0.0/1` or `2000::/3`, which let a member choose the address looked up ([`26c04a7`](https://github.com/vpndetection-io/discord-plugin/commit/26c04a7eaa32a2133117a037414347b37f6de205))
+- Take `vpndetection` 6.5.0 and `vpndetection-express` 3.0.10 in discord.js, and `vpndetection` 6.6.0 in discord.py ([`f0d7838`](https://github.com/vpndetection-io/discord-plugin/commit/f0d7838728a692a4a2d6443404e57a61a919c466))
+
 ## 1.1.1 - 2026-12-27
 
 ### Fixes
