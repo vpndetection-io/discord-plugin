@@ -259,6 +259,26 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.open("45.83.91.1"))[0], 403)
         self.assertNotIn(GIVEN_BACK, self.notes())
 
+    async def test_a_refusal_is_told_though_discord_will_not_say_what_the_member_holds(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.post_fails = "once"
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.member_fails = True
+        self.assertEqual((await self.open("45.83.91.1"))[0], 403)
+        self.assertIn("refused: connected through a VPN", self.notes()[-1])
+
+    async def test_a_role_the_link_did_not_give_is_never_told_as_given_back(self):
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.role_fails = "once"
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 502)
+        self.roles = [str(SETTINGS["role_id"])]
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified"])
+
     async def test_of_two_opens_at_once_a_refused_role_never_hides_the_other_from_the_moderators(self):
         self.role_fails = "once"
         with redirect_stdout(StringIO()):

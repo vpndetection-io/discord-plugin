@@ -250,6 +250,26 @@ test('a role Discord goes on refusing is never told as given back', async () => 
     assert.equal(notes().filter((n) => n === GIVEN_BACK).length, 0);
 });
 
+test('a refusal is told though Discord won\'t say what the member holds', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    postFails = 'once';
+    assert.equal((await open('8.8.8.8')).status, 200);
+    memberFails = true;
+    assert.equal((await open('45.83.91.1')).status, 403);
+    assert.match(notes().at(-1), /refused: connected through a VPN/);
+});
+
+test('a role the link didn\'t give is never told as given back', async () => {
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    roleFails = 'once';
+    assert.equal((await open('8.8.8.8')).status, 502);
+    roles = [settings.roleId];
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`]);
+});
+
 test('a TRUST_PROXY that adds up to every address stops the start', () => {
     const every = ['0.0.0.0/1, 128.0.0.0/1', 'loopback, 2000::/3', '::ffff:10.0.0.5/96'];
     for (const trustProxy of every) {
