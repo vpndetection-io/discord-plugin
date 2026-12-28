@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.3 - 2026-12-28
+
+### Fixes
+
+- Tell the mod channel why a member was refused even when Discord won't say which roles they hold, as for one who left. The member got an error page and the channel heard nothing ([`0bfb25f`](https://github.com/vpndetection-io/discord-plugin/commit/0bfb25ff1f80ead69b5dede93bd0ccb7465cab9e))
+- Never say that a link gave a role back when Discord refused it and a moderator gave it by hand ([`0bfb25f`](https://github.com/vpndetection-io/discord-plugin/commit/0bfb25ff1f80ead69b5dede93bd0ccb7465cab9e))
+- Let a member in, and tell the mod channel at once, when Discord gives the role back and still answers with an error ([`8bf2f30`](https://github.com/vpndetection-io/discord-plugin/commit/8bf2f30496f7e042e622f698ce145ff771700242))
+
 ## 1.1.2 - 2026-12-28
 
 ### Fixes
