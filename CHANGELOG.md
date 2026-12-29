@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.4 - 2026-12-29
+
+### Fixes
+
+- Take vpndetection 6.5.1, 6.6.1 on PyPI, and vpndetection-express 3.0.11, which reads a member's address where a proxy writes it with its port ([`6b64023`](https://github.com/vpndetection-io/discord-plugin/commit/6b6402395dbce3b9f07e0afd77c0481aedc951f8))
+
 ## 1.1.3 - 2026-12-28
 
 ### Fixes
