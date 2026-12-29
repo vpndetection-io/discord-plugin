@@ -2,7 +2,7 @@
 
 [![license](https://img.shields.io/github/license/vpndetection-io/discord-plugin)](LICENSE)
 
-Give a [Discord](https://discord.com) role only to members whose connection hides nothing: a Verify button, a page that checks the address, and a note to your moderators. You run it yourself, in the version you like better, discord.js or discord.py. It's built on the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) API.
+Give a [Discord](https://discord.com) role only to members whose connection hides nothing: a Verify button, a page that checks the address, and a note to your moderators. You run it yourself, in the version you like better, discord.js or discord.py. If you'd rather run nothing, [our own Discord app](https://docs.vpndetection.io/integrations/discord-app?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) does this for any server that adds it. It's built on the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=discord-plugin) API.
 
 ## Getting Started
 
