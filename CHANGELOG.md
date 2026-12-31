@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.5 - 2026-12-31
+
+### Fixes
+
+- Take discord.js 14.29.0 ([`387491a`](https://github.com/vpndetection-io/discord-plugin/commit/387491a5991875ff29202870ddf18f05b3bebb29))
+
 ## 1.1.4 - 2026-12-29
 
 ### Fixes
