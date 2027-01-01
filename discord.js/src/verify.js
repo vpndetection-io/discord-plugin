@@ -5,15 +5,16 @@ import { Routes } from 'discord.js';
 export const VERSION = '1.1.5';
 export const USER_AGENT = `vpndetection-discord/${VERSION}`;
 
-// The two kinds a phone with a proxy app is seen as. The others are servers, on whatever network.
-const PHONE_FLAGS = ['isResproxy', 'isMobproxy'];
+// What a phone network's address is marked as by a proxy app on one phone behind it, or by one public proxy. A
+// datacenter or ISP proxy is a server on whatever network.
+const PHONE_FLAGS = ['isResproxy', 'isMobproxy', 'isPubproxy'];
 
 // Each signal a server can refuse, the flags that raise it, and how a message names it.
 const SIGNALS = {
     vpn: { flags: ['isVpn'], label: 'a VPN' },
     tor: { flags: ['isTor'], label: 'Tor' },
     relay: { flags: ['isRelay'], label: 'a privacy relay' },
-    proxy: { flags: ['isDcproxy', 'isIspproxy', 'isPubproxy', ...PHONE_FLAGS], label: 'a proxy' },
+    proxy: { flags: ['isDcproxy', 'isIspproxy', ...PHONE_FLAGS], label: 'a proxy' },
     phoneproxy: { flags: PHONE_FLAGS, label: 'a proxy on a phone network' },
     hosting: { flags: ['isHosting'], label: 'a hosting network' },
 };
@@ -97,8 +98,8 @@ function counts(signal, result) {
     return !(result.isRelay && NOT_FOR_RELAYS.has(signal));
 }
 
-// A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for all of
-// them, so there `proxy` leaves the two kinds a phone can be to `phoneproxy`.
+// A phone network puts thousands of people behind one address, and one of them can mark it for all, so there `proxy`
+// leaves PHONE_FLAGS to `phoneproxy`.
 function raises(signal, result) {
     if (!counts(signal, result) || (signal === 'phoneproxy' && !result.isCarrier)) return false;
     const elsewhere = signal === 'proxy' && result.isCarrier ? PHONE_FLAGS : [];

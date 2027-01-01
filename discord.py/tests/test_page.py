@@ -51,6 +51,7 @@ ANSWERS = {
     "172.58.0.1": {**PAID, "is_carrier": True, "is_mobproxy": True},
     "172.58.0.2": {**PAID, "is_carrier": True, "is_ispproxy": True},
     "172.58.0.3": {**{k: v for k, v in PAID.items() if k != "is_carrier"}, "is_mobproxy": True},
+    "172.58.0.4": {**PAID, "is_carrier": True, "is_pubproxy": True},
     "8.8.8.8": PAID,
     "73.15.1.2": {},
 }
@@ -306,10 +307,13 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         want = "verified, through a proxy on a phone network, which is allowed"
         self.assertTrue(self.mod_post()["body"]["content"].endswith(want))
         self.assertEqual((await self.open("172.58.0.2"))[0], 403)
+        self.assertEqual((await self.open("172.58.0.4"))[0], 200)
+        self.assertEqual(decide(SimpleNamespace(is_carrier=True, is_dcproxy=True), ("proxy",))["signal"], "proxy")
         self.settings["refuse"] = ("vpn", "tor", "proxy", "phoneproxy")
         self.calls.clear()
         self.assertEqual((await self.open("172.58.0.1"))[0], 403)
         self.assertTrue(self.mod_post()["body"]["content"].endswith("connected through a proxy on a phone network"))
+        self.assertEqual((await self.open("172.58.0.4"))[0], 403)
 
     async def test_the_note_names_what_the_keys_answer_left_unchecked(self):
         self.assertEqual((await self.open("73.15.1.2"))[0], 200)
@@ -402,7 +406,8 @@ class SettingsTest(unittest.TestCase):
 
 class DecideTest(unittest.TestCase):
     def test_phoneproxy_is_answered_where_no_such_proxy_was_seen(self):
-        self.assertEqual(decide(SimpleNamespace(is_resproxy=False, is_mobproxy=False), ("phoneproxy",))["unanswered"], [])
+        result = SimpleNamespace(is_resproxy=False, is_mobproxy=False, is_pubproxy=False)
+        self.assertEqual(decide(result, ("phoneproxy",))["unanswered"], [])
 
     def test_every_kind_of_proxy_is_a_proxy(self):
         for flag in ("is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy"):

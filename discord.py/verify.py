@@ -16,15 +16,16 @@ from discord.http import handle_message_parameters
 VERSION = "1.1.5"
 USER_AGENT = f"vpndetection-discord/{VERSION}"
 
-# The two kinds a phone with a proxy app is seen as. The others are servers, on whatever network.
-PHONE_FLAGS = ("is_resproxy", "is_mobproxy")
+# What a phone network's address is marked as by a proxy app on one phone behind it, or by one public proxy. A
+# datacenter or ISP proxy is a server on whatever network.
+PHONE_FLAGS = ("is_resproxy", "is_mobproxy", "is_pubproxy")
 
 # Each signal a server can refuse, the flags that raise it, and how a message names it.
 SIGNALS = {
     "vpn": (("is_vpn",), "a VPN"),
     "tor": (("is_tor",), "Tor"),
     "relay": (("is_relay",), "a privacy relay"),
-    "proxy": (("is_dcproxy", "is_ispproxy", "is_pubproxy", *PHONE_FLAGS), "a proxy"),
+    "proxy": (("is_dcproxy", "is_ispproxy", *PHONE_FLAGS), "a proxy"),
     "phoneproxy": (PHONE_FLAGS, "a proxy on a phone network"),
     "hosting": (("is_hosting",), "a hosting network"),
 }
@@ -158,8 +159,8 @@ def decide(result, refuse):
     def counts(signal):
         return not (getattr(result, "is_relay", None) and signal in NOT_FOR_RELAYS)
 
-    # A phone network puts thousands of people behind one address, and one phone with a proxy app marks it for all of
-    # them, so there `proxy` leaves the two kinds a phone can be to `phoneproxy`.
+    # A phone network puts thousands of people behind one address, and one of them can mark it for all, so there `proxy`
+    # leaves PHONE_FLAGS to `phoneproxy`.
     def raised(signal):
         if not counts(signal) or (signal == "phoneproxy" and not phone):
             return False

@@ -35,6 +35,7 @@ const ANSWERS = {
     '172.225.0.1': { ...PAID, is_relay: true, is_hosting: true, is_resproxy: true },
     '172.58.0.1': { ...PAID, is_carrier: true, is_mobproxy: true },
     '172.58.0.3': { ...PAID, is_carrier: undefined, is_mobproxy: true },
+    '172.58.0.4': { ...PAID, is_carrier: true, is_pubproxy: true },
     '8.8.8.8': PAID,
     '73.15.1.2': {},
 };
@@ -339,11 +340,14 @@ test('a proxy on a phone network is refused as phoneproxy alone', async (t) => {
     t.after(() => { settings.refuse = ['vpn', 'tor', 'proxy']; });
     assert.equal((await open('172.58.0.1')).status, 200);
     assert.match(modPost().body.content, /verified, through a proxy on a phone network, which is allowed$/);
+    assert.equal((await open('172.58.0.4')).status, 200, 'a public proxy there');
+    assert.equal(decide({ isCarrier: true, isDcproxy: true }, ['proxy']).signal, 'proxy');
     assert.equal(decide({ isCarrier: true, isIspproxy: true }, ['proxy']).signal, 'proxy');
     settings.refuse = ['vpn', 'tor', 'proxy', 'phoneproxy'];
     calls = [];
     assert.equal((await open('172.58.0.1')).status, 403);
     assert.match(modPost().body.content, /refused: connected through a proxy on a phone network$/);
+    assert.equal((await open('172.58.0.4')).status, 403);
 });
 
 test('the note names what the key\'s answer left unchecked', async () => {
@@ -356,7 +360,7 @@ test('phoneproxy goes unchecked where the answer doesn\'t say which networks are
     settings.refuse = ['phoneproxy'];
     assert.equal((await open('172.58.0.3')).status, 200);
     assert.match(modPost().body.content, /, not checked for a proxy on a phone network$/);
-    assert.deepEqual(decide({ isResproxy: false, isMobproxy: false }, ['phoneproxy']).unanswered, []);
+    assert.deepEqual(decide({ isResproxy: false, isMobproxy: false, isPubproxy: false }, ['phoneproxy']).unanswered, []);
 });
 
 test('an address that a proxy writes with its port is looked up without it', async () => {
