@@ -13,7 +13,7 @@ import httpx
 from discord.http import handle_message_parameters
 
 # The example's own version, held to CHANGELOG.md's newest by check.sh. The User-Agent names it first.
-VERSION = "1.1.5"
+VERSION = "1.1.6"
 USER_AGENT = f"vpndetection-discord/{VERSION}"
 
 # What a phone network's address is marked as by a proxy app on one phone behind it, or by one public proxy. A

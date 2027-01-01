@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.6 - 2027-01-01
+
+### Fixes
+
+- Verify members on a phone network where one public proxy marks the address they all share. `proxy` no longer refuses a public proxy there, as it already let a residential or mobile one by. Datacenter and ISP proxies are still refused. The mod channel is told of each member let in this way, and adding `phoneproxy` to `VPNDETECTION_REFUSE` refuses them again ([`7a81ddb`](https://github.com/vpndetection-io/discord-plugin/commit/7a81ddb679641028dac90b29f4e585d0aea54e48))
+- Take `ws` 8.23.4 in discord.js, which fixes two ways to stall the bot (GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525), and `vpndetection` 6.6.2 in discord.py ([`9b79c6f`](https://github.com/vpndetection-io/discord-plugin/commit/9b79c6f43899e35fe40cb6a4ef66c38c68b3ccce))
+
 ## 1.1.5 - 2026-12-31
 
 ### Fixes
