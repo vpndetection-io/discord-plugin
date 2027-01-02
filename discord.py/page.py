@@ -5,23 +5,35 @@ import asyncio
 
 from aiohttp import web
 
-from verify import LINK_TTL_S, client_address, grant, holds_role, judge, read_link, settle, tell
+from verify import LINK_TTL_S, client_address, grant, holds_role, judge, read_link, tell
 
 REFUSED_LINK = "This link has expired or isn't yours. Ask the bot for a new one."
 
 
 def create_app(settings, http, lookups):
-    # What each link has told the mod channel and still owes it, and a lock that takes its opens one at a time, so that
-    # reloading one doesn't flood the channel and two opens at once don't lose its message.
+    # What each link came to, so that reloading one doesn't flood the mod channel, with a lock for its roles and another
+    # for its messages. A member waits for the role alone: Discord can hold up a message about an earlier open.
     links = {}
+    reports = set()
 
     async def settle_link(link, user_id, verdict):
         state = links.get(link)
         if state is None:
-            state = links[link] = {"lock": asyncio.Lock(), "told": None, "owed": None}
+            state = links[link] = {
+                "roles": asyncio.Lock(), "messages": asyncio.Lock(), "given": None, "told": None, "owed": None,
+            }
             asyncio.get_running_loop().call_later(LINK_TTL_S, links.pop, link, None)
-        async with state["lock"]:
-            await settle_in_turn(state, user_id, verdict)
+        # A role Discord refused is no verdict to tell, and the member is asked to try again.
+        is_back, note = False, None
+        async with state["roles"]:
+            try:
+                is_back = await give_role(state, user_id, verdict)
+                note = verdict["note"]
+            finally:
+                # Begun in turn, and a lock is taken in turn, so the messages keep the order of the opens.
+                task = asyncio.create_task(report(state, user_id, is_back, note))
+                reports.add(task)
+                task.add_done_callback(reports.discard)
 
     async def holds_if_known(user_id):
         try:
@@ -29,24 +41,36 @@ def create_app(settings, http, lookups):
         except Exception:
             return False
 
-    async def settle_in_turn(state, user_id, verdict):
-        again = state["told"] == verdict["note"] and not verdict["refuse"]
-        if again and not await holds_role(http, settings, user_id):
-            try:
-                await grant(http, settings, user_id, verdict["note"])
-            except Exception:
-                # Discord may give the role and still answer with an error, so then the member is asked after.
-                if not await holds_if_known(user_id):
-                    raise
-            state["owed"] = f"{verdict['note']} again by the same link: they had lost the role"
-        # Owed only for a role the member got, so it's told whatever this open comes to.
-        if state["owed"] is not None and await tell(http, settings, user_id, state["owed"]):
-            state["owed"] = None
-        if state["told"] != verdict["note"]:
-            # A message Discord didn't take is sent again at the next open.
-            state["told"] = None
-            if await settle(http, settings, user_id, verdict):
-                state["told"] = verdict["note"]
+    async def give_role(state, user_id, verdict):
+        """Gives the role to a member who isn't refused. Answers whether it's given back: they had it by this link and
+        lost it."""
+        if verdict["refuse"]:
+            state["given"] = None
+            return False
+        if state["given"] != verdict["note"]:
+            await grant(http, settings, user_id, verdict["note"])
+            state["given"] = verdict["note"]
+            return False
+        if await holds_role(http, settings, user_id):
+            return False
+        try:
+            await grant(http, settings, user_id, verdict["note"])
+        except Exception:
+            # Discord may give the role and still answer with an error, so then the member is asked after.
+            if not await holds_if_known(user_id):
+                raise
+        return True
+
+    async def report(state, user_id, is_back, note):
+        """Tells the mod channel what it doesn't know yet. A message it didn't take is sent again at the next open."""
+        async with state["messages"]:
+            # Where the channel never heard of the role, the plain note below says it all.
+            if is_back and state["told"] == note:
+                state["owed"] = f"{note} again by the same link: they had lost the role"
+            if state["owed"] is not None and await tell(http, settings, user_id, state["owed"]):
+                state["owed"] = None
+            if note is not None and state["told"] != note:
+                state["told"] = note if await tell(http, settings, user_id, note) else None
 
     async def verify(request):
         user_id = read_link(settings["secret"], request.query)

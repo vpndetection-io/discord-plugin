@@ -48,6 +48,9 @@ let roleFails = false;
 let roles = [];
 let memberFails = false;
 let postFails = false;
+// Set while Discord holds messages up, and called to let them through.
+let release;
+let held = Promise.resolve();
 let calls = [];
 let page;
 // A link of its own for each test, since the page remembers what each came to.
@@ -81,8 +84,9 @@ before(async () => {
                 res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ roles }));
                 return;
             }
-            res.writeHead(postFails ? 403 : 200, { 'Content-Type': 'application/json' }).end('{"id":"1"}');
+            const status = postFails ? 403 : 200;
             postFails = postFails === 'once' ? false : postFails;
+            held.then(() => res.writeHead(status, { 'Content-Type': 'application/json' }).end('{"id":"1"}'));
         });
     });
     api = await listen((req, res) => {
@@ -113,8 +117,18 @@ beforeEach(() => {
     link = makeLink(settings, MEMBER, Date.now() + (links += 1));
 });
 
+// The page answers before the mod channel hears of an open, so this waits until no call has come for a while.
+async function open(ip, opened = link) {
+    const answer = await visit(ip, opened);
+    for (let seen = -1; seen !== calls.length;) {
+        seen = calls.length;
+        await new Promise((resolve) => { setTimeout(resolve, 60); });
+    }
+    return answer;
+}
+
 // Opens a link as the page's proxy passes it on: `ip` is what X-Forwarded-For holds, a line each when it is a list.
-function open(ip, opened = link) {
+function visit(ip, opened = link) {
     const url = new URL(opened);
     const options = {
         port: page.address().port, path: url.pathname + url.search, headers: { 'X-Forwarded-For': ip },
@@ -212,6 +226,15 @@ test('the mod channel hears of a role given back, though Discord didn\'t take th
     assert.deepEqual(notes(), [`<@${MEMBER}> verified`, GIVEN_BACK, GIVEN_BACK]);
 });
 
+test('a role given back is told once where the channel never heard of the first', async () => {
+    postFails = 'once';
+    assert.equal((await open('8.8.8.8')).status, 200);
+    roles = [];
+    assert.equal((await open('8.8.8.8')).status, 200);
+    assert.deepEqual(roles, [settings.roleId]);
+    assert.deepEqual(notes(), [`<@${MEMBER}> verified`, `<@${MEMBER}> verified`]);
+});
+
 test('a role given back after Discord failed to say what the member holds is still told as given back', async () => {
     assert.equal((await open('8.8.8.8')).status, 200);
     roles = [];
@@ -292,6 +315,24 @@ test('a message the mod channel didn\'t take is sent again at the next open', as
     postFails = false;
     for (let i = 0; i < 2; i += 1) assert.equal((await open('8.8.8.8')).status, 200);
     assert.equal(calls.filter((c) => c.path === modPath).length, 2);
+});
+
+test('a member who turned their VPN off gets the role while Discord holds up the message about their first try', async () => {
+    held = new Promise((resolve) => { release = resolve; });
+    try {
+        assert.equal((await open('45.83.91.1')).status, 403);
+        assert.equal(notes().length, 1);
+        const second = await Promise.race([
+            visit('8.8.8.8'), new Promise((resolve) => { setTimeout(() => resolve({ status: 'waiting' }), 2000); }),
+        ]);
+        assert.equal(second.status, 200);
+        assert.deepEqual(roles, [settings.roleId]);
+    } finally {
+        release();
+        held = Promise.resolve();
+    }
+    while (notes().length < 2) await new Promise((resolve) => { setTimeout(resolve, 10); });
+    assert.equal(notes()[1], `<@${MEMBER}> verified`, 'and the moderators hear of both, in order');
 });
 
 test('a role Discord refuses to grant can be tried again', async () => {

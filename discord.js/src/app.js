@@ -1,6 +1,6 @@
 import express from 'express';
 import { vpndetection } from 'vpndetection-express';
-import { grant, holdsRole, judge, LINK_TTL_MS, readLink, settle, tell, withoutPort } from './verify.js';
+import { grant, holdsRole, judge, LINK_TTL_MS, readLink, tell, withoutPort } from './verify.js';
 
 // Addresses far apart in IPv4 and in IPv6, which only ranges of the whole internet hold together.
 const FAR_APART = [['8.8.8.8', '203.0.113.1'], ['2001:4860::1', '2600::1', '2a00::1']];
@@ -23,35 +23,49 @@ export function createApp({ settings, rest, client }) {
         next();
     });
 
-    // What each link has told the mod channel and still owes it, and its opens in a line, so that reloading one doesn't
-    // flood the channel and two opens at once don't lose its message.
+    // What each link came to, so that reloading one doesn't flood the mod channel, with its roles in one line and its
+    // messages in another. A member waits for the role alone: Discord can hold up a message about an earlier open.
     const links = new Map();
     const settleLink = (link, userId, verdict) => {
         let state = links.get(link);
         if (!state) {
-            state = { last: Promise.resolve() };
+            state = { roles: Promise.resolve(), messages: Promise.resolve() };
             links.set(link, state);
             setTimeout(() => links.delete(link), LINK_TTL_MS).unref();
         }
-        state.last = state.last.catch(() => {}).then(() => settleInTurn(state, userId, verdict));
-        return state.last;
+        const role = state.roles.then(() => giveRole(state, userId, verdict));
+        state.roles = role.catch(() => {});
+        state.messages = state.messages.then(async () => {
+            // A role Discord refused is no verdict to tell, and the member is asked to try again.
+            const told = await role.then((isBack) => ({ isBack, note: verdict.note }), () => ({}));
+            await report(state, userId, told);
+        });
+        return role;
     };
-    const settleInTurn = async (state, userId, verdict) => {
-        const again = state.told === verdict.note && !verdict.refuse;
-        if (again && !await holdsRole(rest, settings, userId)) {
-            const failed = await grant(rest, settings, userId, verdict.note).then(() => undefined, (err) => err);
-            // Discord may give the role and still answer with an error, so then the member is asked after.
-            if (failed && !await holdsRole(rest, settings, userId).catch(() => false)) throw failed;
-            state.owed = `${verdict.note} again by the same link: they had lost the role`;
+    // Gives the role to a member who isn't refused. Answers whether it's given back: they had it by this link and lost it.
+    const giveRole = async (state, userId, verdict) => {
+        if (verdict.refuse) {
+            state.given = undefined;
+            return false;
         }
-        // Owed only for a role the member got, so it's told whatever this open comes to.
-        if (state.owed !== undefined && await tell(rest, settings, userId, state.owed)) {
-            state.owed = undefined;
+        if (state.given !== verdict.note) {
+            await grant(rest, settings, userId, verdict.note);
+            state.given = verdict.note;
+            return false;
         }
-        if (state.told !== verdict.note) {
-            // A message Discord didn't take is sent again at the next open.
-            state.told = undefined;
-            if (await settle(rest, settings, userId, verdict)) state.told = verdict.note;
+        if (await holdsRole(rest, settings, userId)) return false;
+        const failed = await grant(rest, settings, userId, verdict.note).then(() => undefined, (err) => err);
+        // Discord may give the role and still answer with an error, so then the member is asked after.
+        if (failed && !await holdsRole(rest, settings, userId).catch(() => false)) throw failed;
+        return true;
+    };
+    // Tells the mod channel what it doesn't know yet. A message Discord didn't take is sent again at the next open.
+    const report = async (state, userId, { isBack, note }) => {
+        // Where the channel never heard of the role, the plain note below says it all.
+        if (isBack && state.told === note) state.owed = `${note} again by the same link: they had lost the role`;
+        if (state.owed !== undefined && await tell(rest, settings, userId, state.owed)) state.owed = undefined;
+        if (note !== undefined && state.told !== note) {
+            state.told = await tell(rest, settings, userId, note) ? note : undefined;
         }
     };
 

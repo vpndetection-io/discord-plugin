@@ -70,6 +70,9 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         self.roles = []
         self.member_fails = False
         self.post_fails = False
+        # Cleared while Discord holds messages up.
+        self.messages_pass = asyncio.Event()
+        self.messages_pass.set()
         self.link = make_link(SETTINGS, MEMBER, time.time() + next(self.links))
         # A stand-in for Discord's REST API, recording each call. It answers a role grant 204 with no
         # body, as Discord does, and a message with the message.
@@ -120,6 +123,7 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
             return web.Response(status=status)
         status = 403 if self.post_fails else 200
         self.post_fails = self.post_fails is True
+        await self.messages_pass.wait()
         return web.json_response({"id": "1"}, status=status)
 
     async def api(self, request):
@@ -130,6 +134,15 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
         return web.json_response({**BASE, "ip": ip, **ANSWERS.get(ip, {})})
 
     async def open(self, *forwarded, link=None):
+        """Visits a link, and waits until no call has come for a while: the page answers before the mod channel hears of it."""
+        answer = await self.visit(*forwarded, link=link)
+        seen = -1
+        while seen != len(self.calls):
+            seen = len(self.calls)
+            await asyncio.sleep(0.06)
+        return answer
+
+    async def visit(self, *forwarded, link=None):
         """Opens a link as the page's proxy passes it on, with a line of X-Forwarded-For for each of `forwarded`."""
         url = urlsplit(link or self.link)
         target = f"http://127.0.0.1:{self.page.port}{url.path}?{url.query}"
@@ -219,6 +232,15 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
             for _ in range(3):
                 self.assertEqual((await self.open("8.8.8.8"))[0], 200)
         self.assertEqual(self.notes(), [f"<@{MEMBER}> verified", GIVEN_BACK, GIVEN_BACK])
+
+    async def test_a_role_given_back_is_told_once_where_the_channel_never_heard_of_the_first(self):
+        self.post_fails = "once"
+        with redirect_stdout(StringIO()):
+            self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.roles = []
+        self.assertEqual((await self.open("8.8.8.8"))[0], 200)
+        self.assertEqual(self.roles, [str(SETTINGS["role_id"])])
+        self.assertEqual(self.notes(), [f"<@{MEMBER}> verified"] * 2)
 
     async def test_a_role_given_back_after_discord_failed_to_say_what_the_member_holds_is_still_told_as_given_back(self):
         self.assertEqual((await self.open("8.8.8.8"))[0], 200)
@@ -327,6 +349,19 @@ class PageTest(unittest.IsolatedAsyncioTestCase):
     async def test_an_address_a_proxy_writes_with_its_port_is_looked_up_without_it(self):
         self.assertEqual((await self.open("45.83.91.1:52110"))[0], 403)
         self.assertEqual(next(c for c in self.calls if c["method"] == "LOOKUP")["ip"], "45.83.91.1")
+
+    async def test_a_member_who_turned_their_vpn_off_gets_the_role_while_discord_holds_up_the_first_message(self):
+        self.messages_pass.clear()
+        try:
+            self.assertEqual((await asyncio.wait_for(self.open("45.83.91.1"), 5))[0], 403)
+            self.assertEqual(len(self.notes()), 1)
+            self.assertEqual((await asyncio.wait_for(self.visit("8.8.8.8"), 2))[0], 200)
+            self.assertEqual(self.roles, [str(SETTINGS["role_id"])])
+        finally:
+            self.messages_pass.set()
+        while len(self.notes()) < 2:
+            await asyncio.sleep(0.01)
+        self.assertEqual(self.notes()[1], f"<@{MEMBER}> verified")
 
     async def test_role_discord_refuses_to_grant_can_be_tried_again(self):
         self.role_fails = True

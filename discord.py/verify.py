@@ -215,13 +215,6 @@ def judge(settings, result, error):
     return {"refuse": False, "note": note}
 
 
-async def settle(http, settings, user_id, verdict):
-    """Grants the role or withholds it, and tells the mod channel either way. Answers whether the channel knows."""
-    if not verdict["refuse"]:
-        await grant(http, settings, user_id, verdict["note"])
-    return await tell(http, settings, user_id, verdict["note"])
-
-
 async def grant(http, settings, user_id, note):
     await http.add_role(settings["guild_id"], user_id, settings["role_id"], reason=f"{USER_AGENT}: {note}")
 

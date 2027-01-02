@@ -153,12 +153,7 @@ export function judge(settings, lookup) {
     return { refuse: false, note: `verified${through}${unchecked}` };
 }
 
-// Grants the role or withholds it, and tells the mod channel either way. Answers whether the channel knows.
-export async function settle(rest, settings, userId, { refuse, note }) {
-    if (!refuse) await grant(rest, settings, userId, note);
-    return tell(rest, settings, userId, note);
-}
-
+// Gives the member the role.
 export function grant(rest, settings, userId, note) {
     return rest.put(Routes.guildMemberRole(settings.guildId, userId, settings.roleId), {
         reason: `${USER_AGENT}: ${note}`,
