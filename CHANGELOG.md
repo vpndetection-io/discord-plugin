@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.7 - 2027-01-02
+
+### Fixes
+
+- Give a member the role as soon as they open their link again without the VPN. The page used to wait until Discord had taken the moderators' message about the first try. ([`0379352`](https://github.com/vpndetection-io/discord-plugin/commit/0379352dfb0ae69c35101c44365ffaef1fc775e5))
+
 ## 1.1.6 - 2027-01-01
 
 ### Fixes
